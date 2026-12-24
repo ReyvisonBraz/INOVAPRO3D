@@ -1,7 +1,20 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- parsing de JSON externo (MakerWorld/Bambu) profundamente aninhado e sem contrato estável; trocar por unknown exigiria narrowing em dezenas de acessos, sem ganho real de segurança. */
+import { safeFetch, SafeFetchError } from "./_safeFetch.js";
+
 const DIRECT_MODEL_FILE_PATTERN = /\.(stl|3mf|obj|step|stp|iges|igs|zip)(\?.*)?$/i;
 const DEFAULT_MODEL_IMPORT_HOSTS = ["makerworld.com", "bambulab.com", "bambulab.cn"];
 const BAMBU_API_BASE_URL = "https://api.bambulab.com/v1/design-service/design";
+const METADATA_MAX_BYTES = 2 * 1024 * 1024;
+const METADATA_TIMEOUT_MS = 8000;
+
+function toHttpsUrl(candidate: string): string {
+  try {
+    const parsed = new URL(candidate);
+    return parsed.protocol === "https:" ? parsed.toString() : "";
+  } catch {
+    return "";
+  }
+}
 
 export function getAllowedModelImportHosts() {
   return (process.env.MODEL_IMPORT_ALLOWED_HOSTS || DEFAULT_MODEL_IMPORT_HOSTS.join(","))
@@ -101,11 +114,17 @@ async function translateToPtBR(text: string): Promise<string> {
   // Skip translation for long texts — MyMemory caps at 500 chars; truncating would silently drop content
   if (text.length > 500) return text;
   try {
-    const res = await fetch(
+    const result = await safeFetch(
       `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=en|pt-BR`,
+      {
+        isAllowedHost: (host) => host.toLowerCase() === "api.mymemory.translated.net",
+        timeoutMs: 5000,
+        maxBytes: 256 * 1024,
+        maxRedirects: 0,
+      },
     );
-    if (!res.ok) return text;
-    const data = (await res.json()) as {
+    if (!result.ok) return text;
+    const data = JSON.parse(result.body.toString("utf8")) as {
       responseStatus?: number;
       responseData?: { translatedText?: string };
     };
@@ -186,22 +205,30 @@ async function readMakerWorldMetadata(targetUrl: URL) {
   const makerWorldLink = parseMakerWorldLink(targetUrl);
   if (!makerWorldLink) return null;
 
-  const response = await fetch(`${BAMBU_API_BASE_URL}/${makerWorldLink.designId}`, {
-    headers: {
-      accept: "application/json, text/plain, */*",
-      "user-agent":
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125 Safari/537.36",
-      origin: "https://makerworld.com",
-      referer: targetUrl.toString(),
-    },
-    redirect: "follow",
-  });
+  let response;
+  try {
+    response = await safeFetch(`${BAMBU_API_BASE_URL}/${makerWorldLink.designId}`, {
+      isAllowedHost: isAllowedImportHost,
+      timeoutMs: METADATA_TIMEOUT_MS,
+      maxBytes: METADATA_MAX_BYTES,
+      maxRedirects: 2,
+      headers: {
+        accept: "application/json, text/plain, */*",
+        "user-agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125 Safari/537.36",
+        origin: "https://makerworld.com",
+        referer: targetUrl.toString(),
+      },
+    });
+  } catch {
+    return null;
+  }
 
   if (!response.ok) {
     return null;
   }
 
-  const design = (await response.json()) as Record<string, any>;
+  const design = JSON.parse(response.body.toString("utf8")) as Record<string, any>;
   const instance = pickMakerWorldInstance(design.instances, makerWorldLink.profileId);
   const modelInfo = instance?.extention?.modelInfo;
   const settings = modelInfo?.projectSettings || {};
@@ -214,7 +241,7 @@ async function readMakerWorldMetadata(targetUrl: URL) {
     ...getImageUrlsFromPictures(design.designExtension?.design_pictures),
   ];
 
-  const uniqueImages = Array.from(new Set(images.filter(Boolean)));
+  const uniqueImages = Array.from(new Set(images.map((u) => toHttpsUrl(u)).filter(Boolean)));
   const tags =
     Array.isArray(design.tagsTranslated) && design.tagsTranslated.length > 0
       ? design.tagsTranslated
@@ -235,7 +262,7 @@ async function readMakerWorldMetadata(targetUrl: URL) {
       title: translatedTitle || rawTitle,
       description: translatedDesc || rawDesc,
       images: uniqueImages,
-      sourceUrl: buildMakerWorldSourceUrl(targetUrl, design),
+      sourceUrl: toHttpsUrl(buildMakerWorldSourceUrl(targetUrl, design)),
       modelUrl: "",
       sourceHost: targetUrl.hostname,
       license: design.license || design.licenseDescriptionInfo?.title || "",
@@ -253,9 +280,14 @@ async function readMakerWorldMetadata(targetUrl: URL) {
 }
 
 export async function readModelMetadata(rawUrl: string) {
-  const targetUrl = new URL(rawUrl.trim());
-  if (!["http:", "https:"].includes(targetUrl.protocol)) {
-    return { status: 400, body: { error: "Informe uma URL publica http ou https." } };
+  let targetUrl: URL;
+  try {
+    targetUrl = new URL(rawUrl.trim());
+  } catch {
+    return { status: 400, body: { error: "Informe uma URL valida." } };
+  }
+  if (targetUrl.protocol !== "https:") {
+    return { status: 400, body: { error: "Informe uma URL publica https." } };
   }
   if (!isAllowedImportHost(targetUrl.hostname)) {
     return {
@@ -272,17 +304,28 @@ export async function readModelMetadata(rawUrl: string) {
     return makerWorldMetadata;
   }
 
-  const response = await fetch(targetUrl, {
-    headers: {
-      accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-      "accept-language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
-      "cache-control": "no-cache",
-      pragma: "no-cache",
-      "user-agent":
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125 Safari/537.36",
-    },
-    redirect: "follow",
-  });
+  let response;
+  try {
+    response = await safeFetch(targetUrl.toString(), {
+      isAllowedHost: isAllowedImportHost,
+      timeoutMs: METADATA_TIMEOUT_MS,
+      maxBytes: METADATA_MAX_BYTES,
+      maxRedirects: 3,
+      headers: {
+        accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "accept-language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
+        "cache-control": "no-cache",
+        pragma: "no-cache",
+        "user-agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125 Safari/537.36",
+      },
+    });
+  } catch (err) {
+    if (err instanceof SafeFetchError) {
+      return { status: err.status, body: { error: err.message } };
+    }
+    return { status: 502, body: { error: "Nao foi possivel ler o link." } };
+  }
 
   if (!response.ok) {
     if (response.status === 403) {
@@ -300,7 +343,7 @@ export async function readModelMetadata(rawUrl: string) {
     };
   }
 
-  const finalUrl = response.url || targetUrl.toString();
+  const finalUrl = toHttpsUrl(response.finalUrl) || targetUrl.toString();
   const contentType = response.headers.get("content-type") || "";
 
   if (!contentType.includes("text/html")) {
@@ -317,13 +360,15 @@ export async function readModelMetadata(rawUrl: string) {
     };
   }
 
-  const html = await response.text();
+  const html = response.body.toString("utf8");
   const image = findMetaContent(html, ["og:image", "twitter:image", "image"]);
   const rawDescription = stripHtml(
     findMetaContent(html, ["og:description", "twitter:description", "description"]),
   );
   const rawTitle = cleanRawTitle(findTitle(html));
-  const canonical = findMetaContent(html, ["og:url"]) || finalUrl;
+  const canonical = toHttpsUrl(findMetaContent(html, ["og:url"])) || finalUrl;
+  const resolvedImage = image ? toHttpsUrl(resolveUrl(image, finalUrl)) : "";
+  const resolvedModel = toHttpsUrl(findDirectModelUrl(html, finalUrl, finalUrl));
 
   const [translatedTitle, translatedDesc] = await Promise.all([
     translateToPtBR(rawTitle),
@@ -335,9 +380,9 @@ export async function readModelMetadata(rawUrl: string) {
     body: {
       title: translatedTitle || rawTitle,
       description: translatedDesc || rawDescription,
-      images: image ? [resolveUrl(image, finalUrl)] : [],
+      images: resolvedImage ? [resolvedImage] : [],
       sourceUrl: canonical,
-      modelUrl: findDirectModelUrl(html, finalUrl, finalUrl),
+      modelUrl: resolvedModel,
       sourceHost: new URL(finalUrl).hostname,
     },
   };

@@ -26,7 +26,11 @@ import { auth, db, getStorageInstance } from "../services/firebase";
 import type { MaterialUsage, QuoteProductSpec, QuoteStatus } from "../types/domain";
 import type { CalculatorProject } from "./calculatorProject";
 import { sanitizeProductSpec, type QuoteCalcSnapshot } from "./calculatorSnapshot";
-import { fileToWebpBlob } from "./imageCompression";
+import {
+  fileToWebpBlob,
+  isAllowedRasterImageFile,
+  PRIVATE_ASSET_CACHE_CONTROL,
+} from "./imageCompression";
 
 export interface SaveQuoteInput {
   /** Nome do cliente (obrigatório para identificar o orçamento). */
@@ -188,6 +192,12 @@ export function buildQuotePayload(
         ...(Number.isFinite(usage.pricePerKg) ? { pricePerKg: usage.pricePerKg } : {}),
         estimatedGrams: Math.max(0, Number(usage.estimatedGrams) || 0),
       }));
+  } else if (
+    opts.isUpdate &&
+    Array.isArray(input.materialUsages) &&
+    input.materialUsages.length === 0
+  ) {
+    data.materialUsages = deleteField();
   }
   if (input.calculationProject) data.calculationProject = input.calculationProject;
   if (input.calcSnapshot) {
@@ -240,6 +250,9 @@ const STORAGE_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
  * Caminho: `quotes/{uid}/timestamp-nome.ext`. Requer admin (ver storage.rules).
  */
 export async function uploadQuoteImage(file: File): Promise<string> {
+  if (!isAllowedRasterImageFile(file)) {
+    throw new Error("Selecione uma imagem válida (JPG, PNG, WebP, AVIF ou GIF).");
+  }
   const { ref: storageRef, uploadBytes, getDownloadURL } = await import("firebase/storage");
   const uid = auth.currentUser?.uid || "anon";
   const safeName =
@@ -276,6 +289,7 @@ export async function uploadQuoteImage(file: File): Promise<string> {
   const fileRef = storageRef(await getStorageInstance(), path);
   await uploadBytes(fileRef, payload, {
     contentType,
+    cacheControl: PRIVATE_ASSET_CACHE_CONTROL,
     customMetadata: { uploadedBy: uid, source: "calculator-quote" },
   });
   return getDownloadURL(fileRef);

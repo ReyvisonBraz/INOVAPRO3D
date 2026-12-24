@@ -3,7 +3,7 @@ import { memo } from "react";
 import type { FirebaseStorage } from "firebase/storage";
 import { NumberField } from "../components/ui/NumberField";
 import { auth } from "../services/firebase";
-import { loadImage, toWebpBlob } from "./imageCompression";
+import { loadImage, PUBLIC_ASSET_CACHE_CONTROL, toWebpBlob } from "./imageCompression";
 
 // Reexportado: os hooks de produto e impressora já importam daqui.
 export { fileToWebpBlob } from "./imageCompression";
@@ -151,7 +151,10 @@ export async function importAndConvertImage(
   const { ref: storageRef, uploadBytes, getDownloadURL } = await import("firebase/storage");
   const path = `products/imports/${Date.now()}_${Math.random().toString(36).slice(2)}.webp`;
   const fileRef = storageRef(storageBucket, path);
-  await uploadBytes(fileRef, blob, { contentType: "image/webp" });
+  await uploadBytes(fileRef, blob, {
+    contentType: "image/webp",
+    cacheControl: PUBLIC_ASSET_CACHE_CONTROL,
+  });
   const downloadUrl = await getDownloadURL(fileRef);
   return { url: downloadUrl, converted: true };
 }

@@ -1,22 +1,9 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { buildErrorReport } from "../server/_reportError.js";
+import { escapeHtml } from "../server/_escapeHtml.js";
+import { sendTelegram } from "../server/_telegram.js";
 import { getAdminDb, isAdminSdkConfigured } from "../server/firebaseAdmin.js";
 import { applyLegacyGuards } from "../server/_middleware/vercelGuards.js";
-
-async function notifyTelegram(text: string): Promise<void> {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  const chatId = process.env.TELEGRAM_CHAT_ID;
-  if (!token || !chatId) return;
-  try {
-    await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, text, parse_mode: "HTML" }),
-    });
-  } catch {
-    /* nunca deixar a notificação quebrar o relato */
-  }
-}
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   // A rota é anônima por necessidade (erro acontece para visitante deslogado
@@ -44,7 +31,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         console.error("[report-error] falha ao gravar no Firestore:", err);
       }
     }
-    await notifyTelegram(telegramText + (id ? `🔑 <code>${id}</code>` : ""));
+    await sendTelegram(telegramText + (id ? `🔑 <code>${escapeHtml(id)}</code>` : ""));
     res.status(200).json({ id });
   } catch {
     // Relato de erro nunca deve falhar de forma barulhenta.

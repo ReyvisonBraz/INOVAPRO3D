@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import { getDownloadURL, ref as storageRef, uploadBytes } from "firebase/storage";
 import { toast } from "sonner";
 import { auth, getStorageInstance } from "../../../services/firebase";
 import { fetchCompanyProfile, saveCompanyProfile } from "../../../services/company";
 import { DEFAULT_COMPANY_PROFILE } from "../../../lib/company";
+import {
+  isAllowedRasterImageFile,
+  PUBLIC_ASSET_CACHE_CONTROL,
+} from "../../../lib/imageCompression";
 import type { CompanyAddress, CompanyProfile } from "../../../types/domain";
 
 /**
@@ -61,8 +64,8 @@ export function useCompanyAdmin() {
       toast.error("Sessão expirada. Entre novamente.");
       return;
     }
-    if (!file.type.startsWith("image/")) {
-      toast.error("Selecione um arquivo de imagem.");
+    if (!isAllowedRasterImageFile(file)) {
+      toast.error("Selecione uma imagem válida (JPG, PNG, WebP, AVIF ou GIF).");
       return;
     }
     if (file.size > 8 * 1024 * 1024) {
@@ -74,10 +77,14 @@ export function useCompanyAdmin() {
       // O logo NÃO passa por conversão WebP em canvas: isso achataria a
       // transparência do PNG, e é justamente ela que faz o logo funcionar
       // sobre o fundo branco do documento impresso.
+      const { getDownloadURL, ref: storageRef, uploadBytes } = await import("firebase/storage");
       const safeName = file.name.replace(/[^a-zA-Z0-9.]/g, "_");
       const path = `company/logo_${Date.now()}_${safeName}`;
       const fileRef = storageRef(await getStorageInstance(), path);
-      await uploadBytes(fileRef, file, { contentType: file.type });
+      await uploadBytes(fileRef, file, {
+        contentType: file.type,
+        cacheControl: PUBLIC_ASSET_CACHE_CONTROL,
+      });
       const url = await getDownloadURL(fileRef);
       setCompanyProfile((previous) => ({ ...previous, logoUrl: url }));
       toast.success("Logo enviado! Salve para aplicar nos documentos.");

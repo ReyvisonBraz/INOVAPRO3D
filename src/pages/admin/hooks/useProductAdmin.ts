@@ -1,6 +1,5 @@
 import { FormEvent, useCallback, useMemo, useState } from "react";
 import { collection, doc, serverTimestamp, updateDoc, writeBatch } from "firebase/firestore";
-import { getDownloadURL, ref as storageRef, uploadBytes } from "firebase/storage";
 import { toast } from "sonner";
 import {
   auth,
@@ -24,6 +23,10 @@ import {
   isUnoptimizedExternalUrl,
   fileToWebpBlob,
 } from "../../../lib/adminHelpers";
+import {
+  isAllowedRasterImageFile,
+  PUBLIC_ASSET_CACHE_CONTROL,
+} from "../../../lib/imageCompression";
 import { productInternalRef, splitProductPayload } from "../../../services/products";
 import type { Category, Product, ProductionMaterial } from "../../../types/domain";
 
@@ -282,8 +285,8 @@ export function useProductAdmin({ categories, fetchData }: Deps) {
 
   const handleProductImageUpload = useCallback(async (file: File | null) => {
     if (!file || !auth.currentUser) return;
-    if (!file.type.startsWith("image/")) {
-      toast.error("Selecione um arquivo de imagem.");
+    if (!isAllowedRasterImageFile(file)) {
+      toast.error("Selecione uma imagem válida (JPG, PNG, WebP, AVIF ou GIF).");
       return;
     }
     const MAX_SIZE = 5 * 1024 * 1024;
@@ -303,7 +306,7 @@ export function useProductAdmin({ categories, fetchData }: Deps) {
           .toLowerCase()
           .slice(0, 60) || "imagem";
 
-      // Converte para WebP (m\u00e1x 1200px) antes de subir; se o navegador n\u00e3o
+      // Converte para WebP (máx 1200px) antes de subir; se o navegador não
       // conseguir decodificar o formato, sobe o arquivo original mesmo.
       let payload: Blob = file;
       let contentType = file.type;
@@ -313,13 +316,16 @@ export function useProductAdmin({ categories, fetchData }: Deps) {
         contentType = "image/webp";
         extension = "webp";
       } catch {
-        /* mant\u00e9m o arquivo original */
+        /* mantém o arquivo original */
       }
 
-      const path = `products/manual/${auth.currentUser.uid}/${Date.now()}-${safeName}.${extension}`;
+      const { getDownloadURL, ref: storageRef, uploadBytes } = await import("firebase/storage");
+      const nonce = Math.random().toString(36).slice(2, 8);
+      const path = `products/manual/${Date.now()}-${nonce}-${safeName}.${extension}`;
       const fileRef = storageRef(await getStorageInstance(), path);
       await uploadBytes(fileRef, payload, {
         contentType,
+        cacheControl: PUBLIC_ASSET_CACHE_CONTROL,
         customMetadata: { uploadedBy: auth.currentUser.uid, source: "admin-product-form" },
       });
       const downloadUrl = await getDownloadURL(fileRef);

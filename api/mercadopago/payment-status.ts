@@ -38,11 +38,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const rawOrderId = req.query.orderId;
   const orderId = Array.isArray(rawOrderId) ? rawOrderId[0] : rawOrderId;
-  if (!orderId) {
+  if (!orderId || !/^[a-zA-Z0-9_-]{1,128}$/.test(orderId)) {
     sendApiError(
       res,
       context,
-      new AppError("INVALID_REQUEST", { technicalMessage: "orderId ausente" }),
+      new AppError("INVALID_REQUEST", { technicalMessage: "orderId ausente ou inválido" }),
     );
     return;
   }

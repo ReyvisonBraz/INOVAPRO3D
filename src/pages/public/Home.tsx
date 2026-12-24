@@ -84,6 +84,7 @@ export default function Home() {
   );
   const { data: products, loading: productsLoading } = useFirestoreCollection<Product>("products", {
     enabled: catalogDataEnabled,
+    constraints: (fs) => [fs.where("active", "==", true)],
     transform: (items) =>
       items
         .filter((product) => product.active !== false)

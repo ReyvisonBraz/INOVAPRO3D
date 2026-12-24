@@ -31,4 +31,16 @@ describe("orderConfirmationEmail", () => {
     expect(email.text).not.toContain("&amp;");
     expect(email.subject).toBe("Pedido #ABC123 recebido — INOVAPRO3D");
   });
+
+  it("formata rótulos de pix, mercadopago e pix_manual corretamente", () => {
+    expect(orderConfirmationEmail({ orderId: "1", paymentMethod: "pix" }).text).toContain(
+      "Pagamento: PIX (Mercado Pago)",
+    );
+    expect(orderConfirmationEmail({ orderId: "2", paymentMethod: "mercadopago" }).text).toContain(
+      "Pagamento: PIX (Mercado Pago)",
+    );
+    expect(orderConfirmationEmail({ orderId: "3", paymentMethod: "pix_manual" }).text).toContain(
+      "Pagamento: PIX Manual",
+    );
+  });
 });

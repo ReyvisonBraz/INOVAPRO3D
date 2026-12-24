@@ -17,6 +17,7 @@ export interface WebhookPaymentInput {
   statusDetail?: string;
   paymentMethodId?: string;
   transactionAmount: number;
+  currencyId?: string;
   dateApproved?: string;
 }
 
@@ -37,14 +38,20 @@ export interface WebhookDecisionInput {
 
 export type WebhookDecision =
   | { outcome: "amount_mismatch"; expectedAmountCents: number; receivedAmountCents: number }
+  | { outcome: "currency_mismatch"; expectedCurrency: "BRL"; receivedCurrency: string }
   | { outcome: "already_processed"; transition: PaymentTransition }
-  | { outcome: "ignored_stale"; transition: PaymentTransition }
+  | {
+      outcome: "ignored_stale";
+      transition: PaymentTransition;
+      staleAttemptUpdate?: Record<string, unknown>;
+    }
   | {
       outcome: "updated";
       transition: PaymentTransition;
       orderUpdate: Record<string, unknown>;
       attemptUpdate: Record<string, unknown>;
       requiresOperationsAlert: boolean;
+      duplicatePayment?: boolean;
     };
 
 /** Centavos evitam comparar dinheiro em ponto flutuante. */
@@ -62,6 +69,14 @@ export function decidePaymentWebhook({
   order,
   now,
 }: WebhookDecisionInput): WebhookDecision {
+  if (payment.currencyId !== undefined && payment.currencyId.toUpperCase() !== "BRL") {
+    return {
+      outcome: "currency_mismatch",
+      expectedCurrency: "BRL",
+      receivedCurrency: payment.currencyId,
+    };
+  }
+
   const expectedAmountCents = toCents(order.total);
   const receivedAmountCents = toCents(payment.transactionAmount);
   if (expectedAmountCents !== receivedAmountCents) {
@@ -71,12 +86,57 @@ export function decidePaymentWebhook({
   const previousStatus: PaymentStatus = order.paymentStatus ?? "NOT_STARTED";
   const nextStatus = mapMercadoPagoStatus(payment.providerStatus);
   const transition = resolvePaymentTransition(previousStatus, nextStatus);
+  const isDifferentAttempt = Boolean(order.paymentId && order.paymentId !== payment.paymentId);
 
   // Duas notificações do mesmo evento não devem produzir escrita nenhuma.
   const alreadyRecorded =
     order.paymentId === payment.paymentId && order.paymentProviderStatus === payment.providerStatus;
   if (transition.reason === "NO_CHANGE" && alreadyRecorded) {
     return { outcome: "already_processed", transition };
+  }
+
+  // Pagamento em duplicidade: o pedido já está aprovado em outro paymentId e
+  // uma segunda tentativa também foi aprovada. Não sobrescreve `order.paymentId`
+  // e sinaliza alerta imediato para a operação estornar o excedente.
+  if (isDifferentAttempt && previousStatus === "APPROVED" && nextStatus === "APPROVED") {
+    const paidAt = payment.dateApproved ? new Date(payment.dateApproved) : now;
+    return {
+      outcome: "updated",
+      transition,
+      orderUpdate: {
+        paymentUpdatedAt: now,
+      },
+      attemptUpdate: {
+        status: nextStatus,
+        paymentProviderStatus: payment.providerStatus,
+        paymentStatusDetail: payment.statusDetail,
+        paidAt,
+        updatedAt: now,
+      },
+      requiresOperationsAlert: true,
+      duplicatePayment: true,
+    };
+  }
+
+  // Tentativa antiga (v1) expirando/recusada/pendente enquanto já existe uma
+  // tentativa mais nova ativa (v2) no pedido: atualiza apenas o doc da v1, sem
+  // regredir nem expirar o pedido vigente.
+  if (
+    isDifferentAttempt &&
+    nextStatus !== "APPROVED" &&
+    nextStatus !== "REFUNDED" &&
+    nextStatus !== "CHARGED_BACK"
+  ) {
+    return {
+      outcome: "ignored_stale",
+      transition,
+      staleAttemptUpdate: {
+        status: nextStatus,
+        paymentProviderStatus: payment.providerStatus,
+        paymentStatusDetail: payment.statusDetail,
+        updatedAt: now,
+      },
+    };
   }
 
   // Notificação atrasada não regride um estado final mais novo.

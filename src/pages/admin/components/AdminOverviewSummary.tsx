@@ -60,11 +60,28 @@ function StatCard({
   );
 }
 
+const ACTIVE_PRODUCTION_STATUSES = new Set(["QUEUE", "SLICING", "PRINTING", "FINISHING", "READY"]);
+
+const QUOTE_STATUS_BADGES: Record<string, { label: string; className: string }> = {
+  PENDING: { label: "Pendente", className: "bg-amber-400/10 text-amber-300" },
+  IN_REVIEW: { label: "Em análise", className: "bg-sky-400/10 text-sky-300" },
+  SENT_TO_CUSTOMER: { label: "Aguard. resposta", className: "bg-cyan/10 text-cyan" },
+  APPROVED: { label: "Aprovado", className: "bg-emerald-400/10 text-emerald-300" },
+  CONVERTED_TO_ORDER: { label: "Pedido criado", className: "bg-blue-400/10 text-blue-300" },
+  REJECTED: { label: "Recusado", className: "bg-red-400/10 text-red-300" },
+  CANCELED: { label: "Cancelado", className: "bg-white/10 text-white/50" },
+  DISCARDED: { label: "Descartado", className: "bg-white/10 text-white/50" },
+};
+
 export function AdminOverviewSummary({ orders, quotes, onSelectTab }: AdminOverviewSummaryProps) {
   const validOrders = orders.filter((order) => order.status !== "CANCELED");
   const revenue = validOrders.reduce((acc, order) => acc + (order.total || 0), 0);
-  const activeOrders = validOrders.filter((order) => order.status !== "COMPLETED").length;
-  const pendingQuotes = quotes.filter((quote) => quote.status === "PENDING").length;
+  const activeOrders = validOrders.filter((order) =>
+    ACTIVE_PRODUCTION_STATUSES.has(order.status),
+  ).length;
+  const pendingQuotes = quotes.filter((quote) =>
+    ["PENDING", "IN_REVIEW", "SENT_TO_CUSTOMER"].includes(quote.status || "PENDING"),
+  ).length;
   const ticketMedio = validOrders.length ? revenue / validOrders.length : 0;
 
   return (
@@ -72,7 +89,7 @@ export function AdminOverviewSummary({ orders, quotes, onSelectTab }: AdminOverv
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
         <StatCard
           icon={Wallet}
-          label="Receita acumulada"
+          label="Valor em pedidos"
           value={formatBRL(revenue)}
           sub={`${validOrders.length} pedido${validOrders.length === 1 ? "" : "s"} · ticket médio ${formatBRL(ticketMedio)}`}
           accent
@@ -82,13 +99,13 @@ export function AdminOverviewSummary({ orders, quotes, onSelectTab }: AdminOverv
           icon={Factory}
           label="Em produção"
           value={String(activeOrders)}
-          sub="pedidos ativos"
+          sub="na fila, imprimindo ou prontos"
         />
         <StatCard
           icon={FileText}
-          label="Orçamentos"
+          label="Orçamentos abertos"
           value={String(pendingQuotes)}
-          sub="aguardando análise"
+          sub="em análise ou aguardando resposta"
         />
       </div>
 
@@ -154,28 +171,36 @@ export function AdminOverviewSummary({ orders, quotes, onSelectTab }: AdminOverv
             {quotes.length === 0 && (
               <p className="py-8 text-center text-xs text-white/25">Nenhuma consulta ainda.</p>
             )}
-            {quotes.slice(0, 5).map((quote) => (
-              <button
-                key={quote.id}
-                onClick={() => onSelectTab("quotes")}
-                className="flex w-full items-center justify-between gap-3 rounded-xl border border-transparent p-3 text-left transition-colors hover:border-white/[0.07] hover:bg-white/[0.03] min-w-0"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-cyan/15 bg-cyan/10">
-                    <FileText className="h-4 w-4 text-cyan" />
+            {quotes.slice(0, 5).map((quote) => {
+              const badge =
+                QUOTE_STATUS_BADGES[quote.status || "PENDING"] ?? QUOTE_STATUS_BADGES.PENDING;
+              return (
+                <button
+                  key={quote.id}
+                  onClick={() => onSelectTab("quotes")}
+                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-transparent p-3 text-left transition-colors hover:border-white/[0.07] hover:bg-white/[0.03] min-w-0"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-cyan/15 bg-cyan/10">
+                      <FileText className="h-4 w-4 text-cyan" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold text-white/90">
+                        {quote.userName}
+                      </p>
+                      <p className="truncate text-[11px] font-medium text-white/30">
+                        {quote.fileName}
+                      </p>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-semibold text-white/90">{quote.userName}</p>
-                    <p className="truncate text-[11px] font-medium text-white/30">
-                      {quote.fileName}
-                    </p>
-                  </div>
-                </div>
-                <span className="shrink-0 rounded-full bg-cyan/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-cyan">
-                  Pendente
-                </span>
-              </button>
-            ))}
+                  <span
+                    className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide ${badge.className}`}
+                  >
+                    {badge.label}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>

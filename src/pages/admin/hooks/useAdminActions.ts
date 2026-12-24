@@ -13,7 +13,11 @@ import { toast } from "sonner";
 import { auth, db, handleFirestoreError, OperationType } from "../../../services/firebase";
 import type { Order, Quote, Ticket, TrashEntry } from "../../../types/domain";
 import type { OrderStatus } from "../../../types/domain";
-import { InsufficientInventoryError, transitionOrderStatus } from "../../../services/inventory";
+import {
+  InsufficientInventoryError,
+  OrderOnHoldError,
+  transitionOrderStatus,
+} from "../../../services/inventory";
 import {
   clearProductsCategory,
   productInternalRef,
@@ -36,6 +40,22 @@ interface Deps {
 }
 
 const DELETABLE_ORDER_STATUSES = new Set<OrderStatus>(["PENDING_PAYMENT", "CANCELED"]);
+
+function isOrderFinanciallyLocked(data: Record<string, unknown>): boolean {
+  return (
+    data.paymentStatus === "APPROVED" ||
+    Boolean(data.paidAt) ||
+    data.status === "PAID" ||
+    data.fulfillmentHold === true
+  );
+}
+
+function normalizeBrazilWhatsApp(rawPhone: string): string {
+  const digits = (rawPhone || "").replace(/\D/g, "");
+  if (digits.length >= 12 && digits.length <= 13 && digits.startsWith("55")) return digits;
+  if (digits.length >= 10 && digits.length <= 11) return `55${digits}`;
+  return "";
+}
 
 function recordLabel(type: string, id: string, data: DocumentData): string {
   const candidate =
@@ -84,7 +104,7 @@ export function useAdminActions({
         } else {
           await updateDoc(doc(db, type, id), payload as UpdateData<DocumentData>);
         }
-        fetchData();
+        await fetchData();
         if (type === "orders" && selectedOrder?.id === id) {
           setSelectedOrder((prev) => (prev ? { ...prev, ...payload } : null));
         }
@@ -94,15 +114,17 @@ export function useAdminActions({
 
         if (type === "orders" && typeof newStatus === "string") {
           const order = orders.find((o) => o.id === id) ?? selectedOrder;
-          const phoneRaw = (order?.phone ?? "").replace(/\D/g, "");
-          if (phoneRaw.length >= 10 && phoneRaw.length <= 11) {
+          const waPhone = normalizeBrazilWhatsApp(order?.phone ?? "");
+          if (waPhone) {
             const orderId = id.slice(0, 8).toUpperCase();
             const origin = window.location.origin;
             const STATUS_MESSAGES: Partial<Record<string, string>> = {
-              PAID: `✅ Pagamento confirmado! Seu pedido #${orderId} foi aprovado e já entrou na fila de produção. Acompanhe em ${origin}/meus-pedidos`,
+              PAID: `✅ Pagamento confirmado! Seu pedido #${orderId} foi confirmado. Acompanhe as etapas em ${origin}/meus-pedidos`,
               QUEUE: `🖨️ Seu pedido #${orderId} entrou na fila de impressão! Acompanhe em ${origin}/meus-pedidos`,
+              SLICING: `🧩 Seu pedido #${orderId} está em preparação/fatiamento para impressão. Acompanhe em ${origin}/meus-pedidos`,
               PRINTING: `⚡ Impressão iniciada! Seu pedido #${orderId} está sendo fabricado agora. Acompanhe em ${origin}/meus-pedidos`,
               FINISHING: `🔧 Acabamento em andamento! Seu pedido #${orderId} está na fase de finalização.`,
+              READY: `📦 Seu pedido #${orderId} está pronto! Acompanhe em ${origin}/meus-pedidos`,
               SHIPPED: `🚚 Pedido enviado! Seu pedido #${orderId} está a caminho. Acompanhe em ${origin}/meus-pedidos`,
               COMPLETED: `✅ Pedido entregue! Obrigado por escolher a INOVAPRO3D. Seu pedido #${orderId} foi concluído com sucesso! ⭐`,
               CANCELED: `❌ Seu pedido #${orderId} foi cancelado. Em caso de dúvidas, entre em contato conosco.`,
@@ -110,11 +132,11 @@ export function useAdminActions({
             const text =
               STATUS_MESSAGES[newStatus] ??
               `📦 Atualização do seu pedido #${orderId}: status alterado para "${newStatus}". Acompanhe em ${origin}/meus-pedidos`;
-            const waUrl = `https://api.whatsapp.com/send?phone=55${phoneRaw}&text=${encodeURIComponent(text)}`;
+            const waUrl = `https://api.whatsapp.com/send?phone=${waPhone}&text=${encodeURIComponent(text)}`;
             toast.success("Status atualizado!", {
               action: {
                 label: "Notificar via WhatsApp",
-                onClick: () => window.open(waUrl, "_blank"),
+                onClick: () => window.open(waUrl, "_blank", "noopener,noreferrer"),
               },
             });
             return;
@@ -123,6 +145,10 @@ export function useAdminActions({
 
         toast.success("Registro atualizado com sucesso!");
       } catch (err) {
+        if (err instanceof OrderOnHoldError) {
+          toast.error("Pedido retido para revisão", { description: err.message });
+          return;
+        }
         if (err instanceof InsufficientInventoryError) {
           toast.error("Filamento insuficiente", { description: err.shortages.join("; ") });
           return;
@@ -131,6 +157,37 @@ export function useAdminActions({
       }
     },
     [fetchData, orders, selectedOrder, setSelectedOrder, selectedCustomer, setSelectedCustomer],
+  );
+
+  const cancelOrders = useCallback(
+    async (selected: Order[]) => {
+      const targets = selected.filter((order) => order.status !== "CANCELED");
+      if (!targets.length) {
+        toast.info("Os pedidos selecionados já estão cancelados.");
+        return { canceled: 0, blocked: 0 };
+      }
+      let canceled = 0;
+      let blocked = 0;
+      for (const order of targets) {
+        try {
+          await transitionOrderStatus(order, "CANCELED");
+          canceled += 1;
+        } catch {
+          blocked += 1;
+        }
+      }
+      if (canceled > 0) {
+        await fetchData();
+        toast.success(`${canceled} ${canceled === 1 ? "pedido cancelado" : "pedidos cancelados"}.`);
+      }
+      if (blocked > 0) {
+        toast.warning(
+          `${blocked} ${blocked === 1 ? "pedido não pôde" : "pedidos não puderam"} ser cancelado(s).`,
+        );
+      }
+      return { canceled, blocked };
+    },
+    [fetchData],
   );
 
   const moveToTrash = useCallback(
@@ -143,11 +200,12 @@ export function useAdminActions({
 
         if (type === "orders") {
           const status = sourceData.status as OrderStatus;
-          if (!DELETABLE_ORDER_STATUSES.has(status)) {
+          if (!DELETABLE_ORDER_STATUSES.has(status) || isOrderFinanciallyLocked(sourceData)) {
             if (notify) {
-              toast.error("Este pedido não pode ser excluído nesta etapa", {
-                description:
-                  "Mova-o para Aguardando pagamento ou cancele-o primeiro. Etapas produtivas não retrocedem automaticamente para preservar o estoque.",
+              toast.error("Este pedido não pode ser excluído", {
+                description: isOrderFinanciallyLocked(sourceData)
+                  ? "Pedidos pagos ou em revisão financeira (estorno/chargeback) não podem ser movidos para a lixeira."
+                  : "Mova-o para Aguardando pagamento ou cancele-o primeiro. Etapas produtivas não retrocedem automaticamente para preservar o estoque.",
               });
             }
             return false;
@@ -337,6 +395,7 @@ export function useAdminActions({
 
   return {
     updateStatus,
+    cancelOrders,
     deleteItem,
     deleteItems,
     restoreTrashItem,

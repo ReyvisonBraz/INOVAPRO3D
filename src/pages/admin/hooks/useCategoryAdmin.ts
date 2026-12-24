@@ -8,10 +8,14 @@ import {
   type UpdateData,
   type DocumentData,
 } from "firebase/firestore";
-import { getDownloadURL, ref as storageRef, uploadBytes } from "firebase/storage";
 import { toast } from "sonner";
 import { auth, db, getStorageInstance } from "../../../services/firebase";
 import { findCategoryNameConflict, generateSlug } from "../../../lib/categoryTree";
+import {
+  fileToWebpBlob,
+  isAllowedRasterImageFile,
+  PUBLIC_ASSET_CACHE_CONTROL,
+} from "../../../lib/imageCompression";
 import type { Category } from "../../../types/domain";
 
 export interface CategoryDraft {
@@ -185,8 +189,8 @@ export function useCategoryAdmin({ categories, setCategories, fetchData }: Deps)
       toast.error("Sessão expirada. Entre novamente.");
       return;
     }
-    if (!file.type.startsWith("image/")) {
-      toast.error("Selecione um arquivo de imagem.");
+    if (!isAllowedRasterImageFile(file)) {
+      toast.error("Selecione uma imagem válida (JPG, PNG, WebP, AVIF ou GIF).");
       return;
     }
     // A regra do Storage exige < 10 MB. Barramos antes (com margem) para dar
@@ -198,9 +202,29 @@ export function useCategoryAdmin({ categories, setCategories, fetchData }: Deps)
     }
     setIsUploadingCategoryImage(true);
     try {
-      const path = `categories/covers/${Date.now()}_${file.name.replace(/[^a-zA-Z0-9.]/g, "_")}`;
+      const safeName =
+        file.name
+          .replace(/\.[^.]+$/, "")
+          .replace(/[^a-zA-Z0-9_-]/g, "_")
+          .slice(0, 60) || "capa";
+      let payload: Blob = file;
+      let contentType = file.type;
+      let extension = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "");
+      try {
+        payload = await fileToWebpBlob(file);
+        contentType = "image/webp";
+        extension = "webp";
+      } catch {
+        /* mantém o arquivo raster original se o navegador não decodificar */
+      }
+
+      const { getDownloadURL, ref: storageRef, uploadBytes } = await import("firebase/storage");
+      const path = `categories/covers/${Date.now()}_${safeName}.${extension}`;
       const fileRef = storageRef(await getStorageInstance(), path);
-      await uploadBytes(fileRef, file, { contentType: file.type });
+      await uploadBytes(fileRef, payload, {
+        contentType,
+        cacheControl: PUBLIC_ASSET_CACHE_CONTROL,
+      });
       const url = await getDownloadURL(fileRef);
       setNewCategory((prev) => ({ ...prev, image: url }));
       toast.success("Capa enviada!");

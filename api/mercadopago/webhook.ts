@@ -4,6 +4,7 @@ import { AppError } from "../../server/_observability/appError.js";
 import { createRequestContext } from "../../server/_observability/context.js";
 import { sendApiError } from "../../server/_observability/http.js";
 import { logEvent } from "../../server/_observability/logger.js";
+import { applyCatalogGuards } from "../../server/_middleware/vercelGuards.js";
 import { validateWebhookSignature } from "../../server/mercadopago/_webhook.js";
 import { processPaymentWebhook } from "../../server/mercadopago/_webhookService.js";
 
@@ -13,6 +14,8 @@ interface MercadoPagoWebhookPayload {
   type?: string;
 }
 
+const PAYMENT_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
+
 function firstHeader(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
@@ -21,11 +24,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const context = createRequestContext(req, "payment-webhook", "receive-notification");
   res.setHeader("X-Correlation-Id", context.correlationId);
 
-  if (req.method !== "POST") {
-    res.setHeader("Allow", "POST");
-    sendApiError(res, context, new AppError("METHOD_NOT_ALLOWED"));
-    return;
-  }
+  const allowed = await applyCatalogGuards(req, res, context, {
+    methods: ["POST"],
+    rateLimit: { bucket: "mp-webhook", maxPerMinute: 120 },
+  });
+  if (allowed === false) return;
+
   if (!isAdminSdkConfigured()) {
     sendApiError(
       res,
@@ -39,16 +43,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const payload = (req.body ?? {}) as MercadoPagoWebhookPayload;
   const queryDataId = req.query["data.id"];
-  const paymentId = String(
-    (Array.isArray(queryDataId) ? queryDataId[0] : queryDataId) ?? payload.data?.id ?? "",
-  );
-  if (!paymentId) {
-    // Eventos sem pagamento não pertencem a este endpoint, mas retornamos 200
-    // para evitar novas tentativas desnecessárias do provedor.
-    logEvent("info", context, "Notificação sem pagamento ignorada", {
+  const rawPaymentId =
+    (Array.isArray(queryDataId) ? queryDataId[0] : queryDataId) ?? payload.data?.id ?? "";
+  const paymentId = String(rawPaymentId).trim();
+  if (!paymentId || !PAYMENT_ID_RE.test(paymentId)) {
+    // Eventos sem pagamento ou com ID inválido não pertencem a este endpoint,
+    // mas retornamos 200 para evitar novas tentativas desnecessárias.
+    logEvent("info", context, "Notificação sem pagamento válido ignorada", {
       action: payload.action,
       type: payload.type,
-      context,
     });
     res
       .status(200)
@@ -83,7 +86,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       context,
     });
     const level =
-      outcome === "amount_mismatch" ? "error" : outcome === "ignored_stale" ? "warn" : "info";
+      outcome === "amount_mismatch" || outcome === "currency_mismatch"
+        ? "error"
+        : outcome === "ignored_stale"
+          ? "warn"
+          : "info";
     logEvent(level, context, "Webhook processado", {
       paymentId,
       outcome,

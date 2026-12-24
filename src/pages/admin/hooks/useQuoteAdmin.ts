@@ -1,12 +1,12 @@
 import { Dispatch, SetStateAction, useCallback, useEffect, useState } from "react";
 import {
-  addDoc,
   collection,
   deleteField,
   doc,
   getDoc,
   serverTimestamp,
   updateDoc,
+  writeBatch,
 } from "firebase/firestore";
 import { toast } from "sonner";
 import { auth, db } from "../../../services/firebase";
@@ -14,6 +14,14 @@ import type { AdminTabId } from "../../../lib/adminHelpers";
 import type { Customer, Quote, QuoteProductSpec, Ticket } from "../../../types/domain";
 import { sanitizeProductSpec } from "../../../lib/calculatorSnapshot";
 import { buildCommercialQuoteMessage } from "../../../lib/quoteMessage";
+
+function normalizeBrazilWhatsApp(rawPhone: string): string {
+  const digits = (rawPhone || "").replace(/\D/g, "");
+  if (!digits) return "";
+  return digits.startsWith("55") && digits.length >= 12 ? digits : `55${digits}`;
+}
+
+const CLOSED_QUOTE_STATUSES = new Set(["REJECTED", "CANCELED", "DISCARDED"]);
 
 interface Deps {
   customers: Customer[];
@@ -166,8 +174,8 @@ export function useQuoteAdmin({
       _weightOverride?: number,
     ) => {
       const rawPhone = phoneOverride !== undefined ? phoneOverride : editingQuotePhone;
-      const phoneClean = (rawPhone || "").replace(/\D/g, "");
-      if (!phoneClean) {
+      const waPhone = normalizeBrazilWhatsApp(rawPhone);
+      if (!waPhone) {
         toast.error("Preencha o celular do cliente.");
         return;
       }
@@ -185,8 +193,9 @@ export function useQuoteAdmin({
         orderId,
       });
       window.open(
-        `https://api.whatsapp.com/send?phone=55${phoneClean}&text=${encodeURIComponent(text)}`,
+        `https://api.whatsapp.com/send?phone=${waPhone}&text=${encodeURIComponent(text)}`,
         "_blank",
+        "noopener,noreferrer",
       );
     },
     [editingQuotePhone, editingQuoteQuantity, editingQuoteFileName, selectedCustomer],
@@ -196,52 +205,105 @@ export function useQuoteAdmin({
     async (quote: Quote | Ticket) => {
       if (isApprovingQuote) return;
       if (!isQuote(quote)) {
-        toast.error("Este registro não é um orçamento válido para faturamento.");
+        toast.error("Este registro não é um orçamento válido para conversão.");
         return;
       }
       setIsApprovingQuote(true);
       try {
-        const isSelected = selectedCustomer?.id === quote.id;
-        const finalPrice = isSelected
-          ? editingQuoteTotal
-          : quote.estimatedPrice || quote.total || 45.9;
+        // Relê o orçamento no Firestore para garantir idempotência entre abas.
+        const quoteRef = doc(db, "quotes", quote.id);
+        const liveSnap = await getDoc(quoteRef);
+        if (!liveSnap.exists()) {
+          toast.error("Orçamento não encontrado.");
+          return;
+        }
+        const liveQuote = { id: liveSnap.id, ...liveSnap.data() } as Quote;
+        if (liveQuote.status === "CONVERTED_TO_ORDER" || liveQuote.convertedOrderId) {
+          toast.info("Este orçamento já foi convertido em pedido.");
+          return;
+        }
+        if (CLOSED_QUOTE_STATUSES.has(liveQuote.status || "")) {
+          toast.error("Orçamento encerrado não pode ser aprovado sem reabertura.");
+          return;
+        }
+
+        const isSelected = selectedCustomer?.id === liveQuote.id;
+        const finalPrice = roundMoney(
+          isSelected ? editingQuoteTotal : Number(liveQuote.estimatedPrice || liveQuote.total || 0),
+        );
         if (!Number.isFinite(finalPrice) || finalPrice <= 0) {
           toast.error("Defina o valor final do orçamento antes de aprovar.");
           return;
         }
-        const finalInfill = isSelected ? editingQuoteInfill : quote.infill || 20;
-        const finalTime = isSelected ? editingQuoteTime : quote.printTime || "2h 30m";
-        const finalWeight = isSelected ? editingQuoteWeight : quote.weight || 30;
-        const finalNotes = isSelected ? editingQuoteNotes : quote.adminNotes || "";
-        const finalFileName = isSelected ? editingQuoteFileName : quote.fileName || "";
-        const finalMaterial = isSelected ? editingQuoteMaterial : quote.materialId || "PLA Pro";
-        const finalQuantity = isSelected
-          ? Math.max(1, editingQuoteQuantity)
-          : Math.max(1, Number(quote.quantity) || 1);
+
+        const finalInfill = isSelected ? editingQuoteInfill : liveQuote.infill || 0;
+        const finalTime = isSelected ? editingQuoteTime : liveQuote.printTime || "";
+        const finalWeight = isSelected ? editingQuoteWeight : liveQuote.weight || 0;
+        const finalNotes = isSelected ? editingQuoteNotes : liveQuote.adminNotes || "";
+        const finalCustomerNotes = isSelected ? editingQuoteCustomerNotes : liveQuote.notes || "";
+        const finalFileName = isSelected ? editingQuoteFileName : liveQuote.fileName || "";
+        const finalMaterial = isSelected ? editingQuoteMaterial : liveQuote.materialId || "PLA Pro";
+        const finalQuantity = Math.max(
+          1,
+          Math.floor(Number(isSelected ? editingQuoteQuantity : liveQuote.quantity) || 1),
+        );
+        const finalUnitPrice = roundMoney(finalPrice / finalQuantity);
+        const finalCustomerName =
+          (isSelected ? editingQuoteCustomerName.trim() : "") || liveQuote.userName || "Cliente";
+        const finalCustomerEmail =
+          (isSelected ? editingQuoteCustomerEmail.trim() : "") || liveQuote.userEmail || "";
+        const finalPaymentTerms = isSelected
+          ? editingQuotePaymentTerms.trim()
+          : liveQuote.paymentTerms || "";
+        const finalValidUntil = isSelected ? editingQuoteValidUntil : liveQuote.validUntil || "";
+        const finalShowImage = isSelected
+          ? editingQuoteShowImage
+          : liveQuote.showImageOnQuote !== false;
+        const finalShowProductSpec = isSelected
+          ? editingQuoteShowProductSpec
+          : liveQuote.showProductSpecOnQuote !== false;
+        const finalHighlightNotes = isSelected
+          ? editingQuoteHighlightNotes
+          : liveQuote.highlightCustomerNotes !== false;
+        const finalProductSpec = sanitizeProductSpec(
+          isSelected
+            ? editingQuoteProductSpec
+            : (liveQuote.productSpec ?? liveQuote.calcSnapshot?.productSpec),
+        );
+
         const matchedCustomer = customers.find(
           (c) =>
             (c.email &&
-              quote.userEmail &&
-              c.email.toLowerCase() === quote.userEmail.toLowerCase()) ||
-            c.id === quote.userId,
+              finalCustomerEmail &&
+              c.email.toLowerCase() === finalCustomerEmail.toLowerCase()) ||
+            c.id === liveQuote.customerId ||
+            c.id === liveQuote.userId,
         );
         const finalPhone = isSelected
           ? editingQuotePhone
-          : matchedCustomer?.phone || quote.phone || "";
-        const finalImage = (isSelected ? editingQuoteImageUrl : quote.imageUrl) || "";
+          : matchedCustomer?.phone || liveQuote.phone || "";
+        const finalPhoneClean = finalPhone.replace(/\D/g, "");
+        const finalImage = (isSelected ? editingQuoteImageUrl : liveQuote.imageUrl) || "";
 
-        const orderItems = quote.items?.length
-          ? quote.items.map((item, index) =>
+        // Nunca grava o UID do admin logado como comprador do pedido.
+        const currentAdminUid = auth.currentUser?.uid;
+        const buyerUserId =
+          liveQuote.source === "calculator" ||
+          !liveQuote.userId ||
+          liveQuote.userId === currentAdminUid
+            ? "guest"
+            : liveQuote.userId;
+
+        const orderItems = liveQuote.items?.length
+          ? liveQuote.items.map((item, index) =>
               index === 0 && !item.image && finalImage ? { ...item, image: finalImage } : item,
             )
           : [
               {
                 name: finalFileName || "Impressão Personalizada",
                 quantity: finalQuantity,
-                price: finalPrice,
-                // Orçamento sem foto vira pedido sem foto: a interface mostra um
-                // placeholder neutro. Preencher com imagem de banco criaria um
-                // pedido que aparenta ter foto do produto e não tem.
+                price: finalUnitPrice,
+                // Orçamento sem foto vira pedido sem foto: placeholder neutro na UI.
                 image: finalImage,
                 options: {
                   material: finalMaterial,
@@ -253,49 +315,77 @@ export function useQuoteAdmin({
               },
             ];
 
-        const orderRef = await addDoc(collection(db, "orders"), {
-          userId: quote.userId || "guest",
-          userEmail: editingQuoteCustomerEmail.trim() || quote.userEmail || "",
-          userName: editingQuoteCustomerName.trim() || quote.userName || "Visitante",
-          customerId: quote.customerId || matchedCustomer?.id || null,
+        const orderRef = doc(collection(db, "orders"));
+        const logRef = doc(collection(db, "logs"));
+        const batch = writeBatch(db);
+
+        batch.set(orderRef, {
+          userId: buyerUserId,
+          userEmail: finalCustomerEmail,
+          userName: finalCustomerName,
+          phone: finalPhoneClean,
+          customerId: liveQuote.customerId || matchedCustomer?.id || null,
           items: orderItems,
-          materialUsages: quote.materialUsages || [],
-          ...(quote.calculationProject ? { calculationProject: quote.calculationProject } : {}),
-          ...(quote.calcSnapshot ? { calcSnapshot: quote.calcSnapshot } : {}),
+          materialUsages: liveQuote.materialUsages || [],
+          ...(liveQuote.calculationProject
+            ? { calculationProject: liveQuote.calculationProject }
+            : {}),
+          ...(liveQuote.calcSnapshot ? { calcSnapshot: liveQuote.calcSnapshot } : {}),
+          ...(Number.isFinite(liveQuote.costTotal)
+            ? { costTotalPlanned: liveQuote.costTotal }
+            : {}),
+          ...(liveQuote.priceTier ? { priceTier: liveQuote.priceTier } : {}),
+          ...(liveQuote.printerId ? { printerId: liveQuote.printerId } : {}),
+          ...(liveQuote.printerName ? { printerName: liveQuote.printerName } : {}),
+          ...(liveQuote.documentNumber ? { documentNumber: liveQuote.documentNumber } : {}),
+          ...(finalProductSpec ? { productSpec: finalProductSpec } : {}),
+          ...(finalPaymentTerms ? { paymentTerms: finalPaymentTerms } : {}),
+          ...(finalValidUntil ? { validUntil: finalValidUntil } : {}),
+          ...(finalCustomerNotes ? { notes: finalCustomerNotes } : {}),
           source: "quote",
           total: finalPrice,
           status: "PENDING_PAYMENT",
-          quoteId: quote.id,
+          paymentStatus: "NOT_STARTED",
+          paymentProvider: "manual",
+          quoteId: liveQuote.id,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
-        await updateDoc(doc(db, "quotes", quote.id), {
+
+        batch.update(quoteRef, {
           status: "CONVERTED_TO_ORDER",
           convertedOrderId: orderRef.id,
           total: finalPrice,
+          unitPrice: finalUnitPrice,
+          quantity: finalQuantity,
           printTime: finalTime,
           weight: finalWeight,
           infill: finalInfill,
           adminNotes: finalNotes,
-          userName: editingQuoteCustomerName.trim() || quote.userName || "Cliente",
-          userEmail: editingQuoteCustomerEmail.trim() || quote.userEmail || "",
-          phone: finalPhone.replace(/\D/g, ""),
-          notes: editingQuoteCustomerNotes,
-          paymentTerms: editingQuotePaymentTerms.trim(),
-          validUntil: editingQuoteValidUntil,
-          showImageOnQuote: editingQuoteShowImage,
-          showProductSpecOnQuote: editingQuoteShowProductSpec,
-          highlightCustomerNotes: editingQuoteHighlightNotes,
+          userName: finalCustomerName,
+          userEmail: finalCustomerEmail,
+          phone: finalPhoneClean,
+          notes: finalCustomerNotes,
+          paymentTerms: finalPaymentTerms,
+          validUntil: finalValidUntil,
+          showImageOnQuote: finalShowImage,
+          showProductSpecOnQuote: finalShowProductSpec,
+          highlightCustomerNotes: finalHighlightNotes,
           updatedAt: serverTimestamp(),
         });
-        await addDoc(collection(db, "logs"), {
+
+        batch.set(logRef, {
           action: "TRANSFORM_QUOTE_TO_ORDER",
-          details: `Orçamento de ${quote.userName} convertido em pedido #${orderRef.id}`,
-          adminId: auth.currentUser?.uid,
-          userEmail: quote.userEmail,
+          details: `Orçamento de ${finalCustomerName} convertido em pedido #${orderRef.id}`,
+          adminId: currentAdminUid || null,
+          userEmail: finalCustomerEmail,
+          quoteId: liveQuote.id,
+          orderId: orderRef.id,
           createdAt: serverTimestamp(),
         });
-        toast.success("Orçamento aprovado e faturado com sucesso!");
+
+        await batch.commit();
+        toast.success("Orçamento aprovado! Pedido criado com pagamento A receber.");
         setApprovalStatus({
           success: true,
           orderId: orderRef.id,
@@ -303,10 +393,10 @@ export function useQuoteAdmin({
           finalInfill,
           finalTime,
           finalWeight,
-          finalPhone,
+          finalPhone: finalPhoneClean,
           finalNotes,
         });
-        fetchData();
+        await fetchData();
       } catch {
         toast.error("Falha na conversão do orçamento.");
       } finally {
@@ -332,6 +422,9 @@ export function useQuoteAdmin({
       editingQuotePaymentTerms,
       editingQuoteValidUntil,
       editingQuoteShowImage,
+      editingQuoteProductSpec,
+      editingQuoteShowProductSpec,
+      editingQuoteHighlightNotes,
       customers,
       fetchData,
     ],
@@ -343,8 +436,8 @@ export function useQuoteAdmin({
         const phoneClean = editingQuotePhone.replace(/\D/g, "");
         const quantity = Math.max(1, Math.floor(Number(editingQuoteQuantity) || 1));
         const unitPrice = Math.max(0, Number(editingQuoteUnitPrice) || 0);
-        const imagePayload =
-          editingQuoteImageUrl.trim() !== "" ? { imageUrl: editingQuoteImageUrl.trim() } : {};
+        const trimmedImage = editingQuoteImageUrl.trim();
+        const imagePayload = trimmedImage !== "" ? { imageUrl: trimmedImage } : {};
         // Ficha vazia apaga o campo, para o PDF não guardar um bloco em branco.
         const productSpec = sanitizeProductSpec(editingQuoteProductSpec);
         await updateDoc(doc(db, "quotes", quote.id), {
@@ -371,7 +464,7 @@ export function useQuoteAdmin({
           ...(isQuote(quote) && quote.calcSnapshot ? { calcSnapshotStale: true } : {}),
           updatedAt: serverTimestamp(),
         });
-        if (editingQuoteImageUrl.trim() === "") {
+        if (trimmedImage === "") {
           await updateDoc(doc(db, "quotes", quote.id), { imageUrl: deleteField() });
         }
 
@@ -381,35 +474,45 @@ export function useQuoteAdmin({
           const orderSnap = await getDoc(doc(db, "orders", convertedOrderId));
           if (orderSnap.exists()) {
             const orderData = orderSnap.data();
-            const currentItems: Array<Record<string, unknown>> = Array.isArray(orderData?.items)
-              ? orderData.items
-              : [];
-            const items =
-              currentItems.length === 1
-                ? currentItems.map((item) => ({
-                    ...item,
-                    name: editingQuoteFileName.trim() || item.name,
-                    quantity,
-                    price: editingQuoteTotal,
-                    ...(editingQuoteImageUrl.trim() ? { image: editingQuoteImageUrl.trim() } : {}),
-                    options: {
-                      ...((item.options as Record<string, unknown>) || {}),
-                      material: editingQuoteMaterial.trim() || "PLA Pro",
-                      infill: editingQuoteInfill,
-                      printTime: editingQuoteTime,
-                      weight: editingQuoteWeight,
-                      adminNotes: editingQuoteNotes,
-                    },
-                  }))
-                : currentItems;
-            await updateDoc(doc(db, "orders", convertedOrderId), {
-              total: editingQuoteTotal,
-              items,
-              userName: editingQuoteCustomerName.trim() || "Cliente",
-              userEmail: editingQuoteCustomerEmail.trim(),
-              phone: phoneClean,
-              updatedAt: serverTimestamp(),
-            });
+            // Não muta silenciosamente pedidos já pagos ou em produção/entregues.
+            const canSyncOrder =
+              orderData?.status === "PENDING_PAYMENT" &&
+              orderData?.paymentStatus !== "APPROVED" &&
+              !orderData?.paidAt;
+            if (canSyncOrder) {
+              const currentItems: Array<Record<string, unknown>> = Array.isArray(orderData?.items)
+                ? orderData.items
+                : [];
+              const items =
+                currentItems.length === 1
+                  ? currentItems.map((item) => ({
+                      ...item,
+                      name: editingQuoteFileName.trim() || item.name,
+                      quantity,
+                      price: roundMoney(
+                        unitPrice > 0 ? unitPrice : editingQuoteTotal / Math.max(1, quantity),
+                      ),
+                      ...(trimmedImage ? { image: trimmedImage } : {}),
+                      options: {
+                        ...((item.options as Record<string, unknown>) || {}),
+                        material: editingQuoteMaterial.trim() || "PLA Pro",
+                        infill: editingQuoteInfill,
+                        printTime: editingQuoteTime,
+                        weight: editingQuoteWeight,
+                        adminNotes: editingQuoteNotes,
+                      },
+                    }))
+                  : currentItems;
+              await updateDoc(doc(db, "orders", convertedOrderId), {
+                total: editingQuoteTotal,
+                items,
+                userName: editingQuoteCustomerName.trim() || "Cliente",
+                userEmail: editingQuoteCustomerEmail.trim(),
+                phone: phoneClean,
+                paymentTerms: editingQuotePaymentTerms.trim(),
+                updatedAt: serverTimestamp(),
+              });
+            }
           }
         }
 
@@ -435,14 +538,13 @@ export function useQuoteAdmin({
                 showProductSpecOnQuote: editingQuoteShowProductSpec,
                 highlightCustomerNotes: editingQuoteHighlightNotes,
                 productSpec,
-                imageUrl:
-                  editingQuoteImageUrl.trim() || (isQuote(prev) ? prev.imageUrl : undefined),
+                imageUrl: trimmedImage || undefined,
                 phone: phoneClean,
                 ...(isQuote(prev) && prev.calcSnapshot ? { calcSnapshotStale: true } : {}),
               }
             : null,
         );
-        fetchData();
+        await fetchData();
         toast.success("Especificações do orçamento salvas!");
       } catch {
         toast.error("Falha ao salvar especificações.");

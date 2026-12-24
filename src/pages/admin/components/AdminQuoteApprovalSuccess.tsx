@@ -1,4 +1,4 @@
-import { ArrowRight, CheckCircle2, Smartphone } from "lucide-react";
+import { ArrowRight, CheckCircle2, Copy, Smartphone } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "../../../components/ui/Button";
 import type { Quote, Ticket } from "../../../types/domain";
@@ -17,14 +17,17 @@ export function AdminQuoteApprovalSuccess({
   onSendWhatsApp,
   onGoToOrders,
 }: AdminQuoteApprovalSuccessProps) {
-  const handleCopyPix = () => {
-    const code =
-      "00020101021226830014br.gov.bcb.pix2561api.INOVAPRO3D.com.br/pix/qr/v2/cob/order_" +
-      approvalStatus.orderId +
-      "_" +
-      (approvalStatus.finalPrice || 45.9).toFixed(0);
-    navigator.clipboard.writeText(code);
-    toast.success("Código Pix Copiado com sucesso!");
+  const shortProtocol = approvalStatus.orderId?.slice(0, 10).toUpperCase() || "";
+
+  const handleCopyProtocolAndLink = async () => {
+    const ordersUrl = `${window.location.origin}/meus-pedidos`;
+    const summary = `Pedido #${shortProtocol} — ${quote.fileName}\nValor: R$ ${(approvalStatus.finalPrice ?? 0).toFixed(2).replace(".", ",")}\nAcompanhamento: ${ordersUrl}`;
+    try {
+      await navigator.clipboard.writeText(summary);
+      toast.success("Protocolo e link copiados!");
+    } catch {
+      toast.error("Não foi possível copiar automaticamente. Copie o protocolo na tela.");
+    }
   };
 
   return (
@@ -32,93 +35,95 @@ export function AdminQuoteApprovalSuccess({
       <div className="relative mb-6 flex justify-center">
         <div className="absolute inset-0 bg-green-500/10 blur-3xl rounded-full" />
         <div className="w-24 h-24 rounded-[32px] bg-green-500/10 text-green-500 flex items-center justify-center relative border-2 border-green-500/20 shadow-2xl">
-          <CheckCircle2 className="w-12 h-12 animate-pulse" />
+          <CheckCircle2 className="w-12 h-12" />
         </div>
       </div>
       <div>
-        <span className="text-[10px] font-black uppercase tracking-[0.3em] text-green-500 italic block mb-1">
-          Faturamento Concluído
+        <span className="text-xs font-bold uppercase tracking-wider text-green-400 block mb-1">
+          Pedido Criado a partir do Orçamento
         </span>
-        <h3 className="text-4xl font-black italic tracking-tighter text-white">PEDIDO EMITIDO!</h3>
-        <p className="text-xs text-white/40 mt-1 font-medium">
-          Ordem de faturamento:{" "}
-          <strong className="text-primary font-mono text-sm">
-            #{approvalStatus.orderId?.slice(0, 10).toUpperCase()}
-          </strong>
+        <h3 className="text-3xl sm:text-4xl font-black tracking-tight text-white">
+          PEDIDO REGISTRADO!
+        </h3>
+        <p className="text-xs text-white/60 mt-1 font-medium">
+          Protocolo do pedido:{" "}
+          <strong className="text-primary font-mono text-sm">#{shortProtocol}</strong>
+        </p>
+        <p className="mt-2 inline-flex items-center rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs font-semibold text-amber-300">
+          Pagamento: A receber (aguardando confirmação)
         </p>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-xl mx-auto text-left">
-        <div className="p-6 bg-white/[0.02] border border-white/5 rounded-3xl space-y-4">
-          <h4 className="text-[10px] font-black uppercase tracking-widest text-secondary">
-            Resumo da Ordem
+        <div className="p-6 bg-white/[0.02] border border-white/10 rounded-3xl space-y-4">
+          <h4 className="text-xs font-bold uppercase tracking-wider text-white/70">
+            Resumo do Pedido
           </h4>
           <div className="space-y-2 text-xs">
-            <div className="flex justify-between">
-              <span className="text-white/40">Geometria:</span>{" "}
+            <div className="flex justify-between gap-2">
+              <span className="text-white/50">Projeto:</span>{" "}
               <span
-                className="text-white/80 font-bold truncate max-w-[120px]"
+                className="text-white/90 font-bold truncate max-w-[160px]"
                 title={quote.fileName}
               >
                 {quote.fileName}
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-white/40">Infill:</span>{" "}
-              <span className="text-white/80 font-bold">{approvalStatus.finalInfill}%</span>
+              <span className="text-white/50">Infill:</span>{" "}
+              <span className="text-white/90 font-bold">{approvalStatus.finalInfill}%</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-white/40">Tempo Impressão:</span>{" "}
-              <span className="text-white/80 font-bold">{approvalStatus.finalTime}</span>
+              <span className="text-white/50">Tempo Impressão:</span>{" "}
+              <span className="text-white/90 font-bold">{approvalStatus.finalTime}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-white/40">Peso Estimado:</span>{" "}
-              <span className="text-white/80 font-bold">{approvalStatus.finalWeight}g</span>
+              <span className="text-white/50">Peso Estimado:</span>{" "}
+              <span className="text-white/90 font-bold">{approvalStatus.finalWeight}g</span>
             </div>
-            <div className="pt-2 border-t border-white/5 flex justify-between items-baseline">
-              <span className="text-white/40 text-[10px] uppercase font-black">Investimento:</span>{" "}
-              <span className="text-lg font-mono font-black text-primary">
-                R$ {approvalStatus.finalPrice?.toFixed(2).replace(".", ",")}
+            <div className="pt-2 border-t border-white/10 flex justify-between items-baseline">
+              <span className="text-white/50 text-xs uppercase font-bold">Total:</span>{" "}
+              <span className="text-lg font-mono font-black text-primary tabular-nums">
+                R$ {(approvalStatus.finalPrice ?? 0).toFixed(2).replace(".", ",")}
               </span>
             </div>
           </div>
         </div>
-        <div className="p-6 bg-primary/[0.01] border border-primary/10 rounded-3xl space-y-4 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center gap-3 mb-2">
-              <div className="w-8 h-8 bg-white rounded-lg flex items-center justify-center p-1.5 shrink-0 shadow-md">
-                <img
-                  src="https://upload.wikimedia.org/wikipedia/commons/a/a2/Logo_Pix.png"
-                  className="w-full object-contain"
-                  alt="Pix"
-                />
+        <div className="p-6 bg-white/[0.02] border border-white/10 rounded-3xl space-y-4 flex flex-col justify-between">
+          <div className="space-y-2">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 bg-primary/15 border border-primary/25 rounded-lg flex items-center justify-center shrink-0 text-primary">
+                <Copy className="w-4 h-4" />
               </div>
-              <h4 className="text-[10px] font-black uppercase tracking-widest text-[#2563EB]">
-                Pix Copia e Cola
+              <h4 className="text-xs font-bold uppercase tracking-wider text-white/90">
+                Acompanhamento &amp; Cobrança
               </h4>
             </div>
-            <p className="text-[10px] text-white/40 leading-relaxed font-medium italic">
-              Copie este código para o aplicativo de pagamento do cliente.
+            <p className="text-xs text-white/60 leading-relaxed">
+              Este pedido ainda não foi marcado como pago. Combine o recebimento ou gere a cobrança
+              real diretamente na aba Pedidos.
             </p>
           </div>
           <button
-            onClick={handleCopyPix}
-            className="w-full py-2.5 bg-primary/10 hover:bg-primary/20 hover:text-white text-primary text-[10px] font-black uppercase tracking-wider rounded-xl transition-all border border-primary/20"
+            type="button"
+            onClick={() => void handleCopyProtocolAndLink()}
+            className="w-full min-h-11 py-2.5 bg-primary/15 hover:bg-primary/25 text-blue-200 hover:text-white text-xs font-bold rounded-xl transition-colors border border-primary/30"
           >
-            Copiar Chave Pix
+            Copiar Protocolo e Link
           </button>
         </div>
       </div>
-      <div className="pt-6 border-t border-white/5 flex flex-wrap justify-center gap-3">
+      <div className="pt-6 border-t border-white/10 flex flex-wrap justify-center gap-3">
         <Button
           variant="outline"
           onClick={onSendWhatsApp}
-          className="h-12 px-6 rounded-xl text-[10px] font-black uppercase tracking-widest border-green-500/20 text-green-400 hover:bg-green-500/10 flex items-center gap-2"
+          className="min-h-12 px-6 rounded-xl text-xs font-bold border-green-500/30 text-green-300 hover:bg-green-500/10 flex items-center gap-2"
         >
           <Smartphone className="w-4 h-4" /> Enviar por WhatsApp
         </Button>
         <button
+          type="button"
           onClick={onGoToOrders}
-          className="h-12 px-8 rounded-xl bg-primary hover:bg-primary/95 text-white text-[10px] font-black uppercase tracking-widest gap-2 flex items-center justify-center transition-all shadow-lg shadow-primary/20"
+          className="min-h-12 px-8 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold gap-2 flex items-center justify-center transition-colors"
         >
           Ir para os Pedidos <ArrowRight className="w-4 h-4" />
         </button>

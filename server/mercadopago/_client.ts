@@ -59,13 +59,27 @@ async function withRetry<T>(
   throw lastError;
 }
 
-// Timeout wrapper
-async function withTimeout<T>(fn: () => Promise<T>, timeoutMs = 10_000): Promise<T> {
-  const timeoutPromise = new Promise<T>((_, reject) => {
-    setTimeout(() => reject(new Error(`Timeout após ${timeoutMs}ms`)), timeoutMs);
-  });
-
-  return Promise.race([fn(), timeoutPromise]);
+// Timeout wrapper com AbortController real para não vazar timers nem sockets.
+async function withTimeout<T>(
+  fn: (signal: AbortSignal) => Promise<T>,
+  timeoutMs = 10_000,
+): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort(new Error(`Timeout após ${timeoutMs}ms`));
+  }, timeoutMs);
+  try {
+    return await fn(controller.signal);
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw controller.signal.reason instanceof Error
+        ? controller.signal.reason
+        : new Error(`Timeout após ${timeoutMs}ms`);
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // Request com autenticação
@@ -130,7 +144,7 @@ export async function createPayment(data: {
     operation: "create-payment",
   };
   return withRetry(async () => {
-    return withTimeout(async () => {
+    return withTimeout(async (signal) => {
       logEvent("info", context, "Criando pagamento no provedor", {
         orderId: data.orderId,
         paymentMethod: data.paymentMethod,
@@ -175,6 +189,7 @@ export async function createPayment(data: {
           "X-Idempotency-Key": data.idempotencyKey,
         },
         body: JSON.stringify(body),
+        signal,
       });
 
       const response: {
@@ -235,7 +250,7 @@ export async function getPaymentStatus(
     operation: "get-payment-status",
   };
   return withRetry(async () => {
-    return withTimeout(async () => {
+    return withTimeout(async (signal) => {
       logEvent("info", context, "Consultando status no provedor", { paymentId });
 
       const result = await apiRequest<{
@@ -248,8 +263,9 @@ export async function getPaymentStatus(
         date_created: string;
         date_approved?: string;
         external_reference?: string;
-      }>(`/payments/${paymentId}`, {
+      }>(`/payments/${encodeURIComponent(paymentId)}`, {
         method: "GET",
+        signal,
       });
 
       const response: {

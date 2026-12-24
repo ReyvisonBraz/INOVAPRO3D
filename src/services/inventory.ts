@@ -7,7 +7,7 @@ import {
   updateDoc,
 } from "firebase/firestore";
 import { auth, db } from "./firebase";
-import { aggregateMaterialUsages, inventoryActionForTransition } from "../lib/inventory";
+import { planInventoryTransition } from "../lib/inventory";
 import type { InventoryMovementType, MaterialUsage, Order, OrderStatus } from "../types/domain";
 
 export interface MaterialDraft {
@@ -65,79 +65,98 @@ export class InsufficientInventoryError extends Error {
   }
 }
 
+export class OrderOnHoldError extends Error {
+  constructor(public readonly reason?: string) {
+    super(
+      reason
+        ? `Pedido retido para revisão (${reason}). Regularize antes de avançar a produção.`
+        : "Pedido retido para revisão de pagamento. Regularize antes de avançar a produção.",
+    );
+    this.name = "OrderOnHoldError";
+  }
+}
+
 /**
  * Altera a etapa do pedido e movimenta todos os filamentos na mesma transacao.
- * Assim dois operadores nunca conseguem reservar o mesmo saldo.
+ * Relê o pedido dentro da transação para evitar corrida entre operadores e usa
+ * `planInventoryTransition` para impedir dupla reserva ou duplo consumo.
  */
 export async function transitionOrderStatus(order: Order, nextStatus: OrderStatus): Promise<void> {
-  const action = inventoryActionForTransition(order.status, nextStatus);
-  const usages = order.materialUsages ?? order.items.flatMap((item) => item.materialUsages ?? []);
-  const totals = aggregateMaterialUsages(usages);
-
   await runTransaction(db, async (transaction) => {
     const orderRef = doc(db, "orders", order.id);
+    const liveOrderSnap = await transaction.get(orderRef);
+    if (!liveOrderSnap.exists()) {
+      throw new Error("Pedido não encontrado.");
+    }
+    const liveOrder = { id: liveOrderSnap.id, ...liveOrderSnap.data() } as Order;
+
+    if (liveOrder.fulfillmentHold === true && nextStatus !== "CANCELED") {
+      throw new OrderOnHoldError(liveOrder.fulfillmentHoldReason);
+    }
+
+    const fromStatus = liveOrder.status;
+    const rawUsages = liveOrder.materialUsages?.length
+      ? liveOrder.materialUsages
+      : (liveOrder.items ?? []).flatMap((item) => item.materialUsages ?? []);
+    const { action, deltas } = planInventoryTransition(fromStatus, nextStatus, rawUsages);
+
     const materialEntries = await Promise.all(
-      [...totals].map(async ([materialId, grams]) => {
-        const ref = doc(db, "materials", materialId);
+      deltas.map(async (delta) => {
+        const ref = doc(db, "materials", delta.materialId);
         const snapshot = await transaction.get(ref);
-        return { materialId, grams, ref, snapshot };
+        return { delta, ref, snapshot };
       }),
     );
 
     const shortages: string[] = [];
     if (action === "RESERVE" || action === "CONSUME") {
-      for (const entry of materialEntries) {
-        if (!entry.snapshot.exists()) {
-          shortages.push(`${entry.materialId} nao cadastrado`);
+      for (const { delta, snapshot } of materialEntries) {
+        if (delta.neededFromAvailable <= 0) continue;
+        if (!snapshot.exists()) {
+          shortages.push(`${delta.materialId} nao cadastrado`);
           continue;
         }
-        const data = entry.snapshot.data();
+        const data = snapshot.data();
         const stock = Number(data.stockGrams ?? 0);
         const reserved = Number(data.reservedGrams ?? 0);
-        const alreadyReserved =
-          action === "CONSUME"
-            ? usages
-                .filter((u) => u.materialId === entry.materialId)
-                .reduce((sum, u) => sum + Number(u.reservedGrams ?? 0), 0)
-            : 0;
-        const neededFromAvailable = Math.max(0, entry.grams - alreadyReserved);
-        if (stock - reserved < neededFromAvailable) {
+        const available = stock - reserved;
+        if (available < delta.neededFromAvailable) {
           shortages.push(
-            `${data.name ?? entry.materialId}: faltam ${Math.ceil(neededFromAvailable - (stock - reserved))}g`,
+            `${data.name ?? delta.materialId}: faltam ${Math.ceil(delta.neededFromAvailable - available)}g`,
           );
         }
       }
     }
     if (shortages.length) throw new InsufficientInventoryError(shortages);
 
-    let movementType: InventoryMovementType | null = null;
-    for (const entry of materialEntries) {
-      if (!entry.snapshot.exists() || action === "NONE") continue;
-      const data = entry.snapshot.data();
+    for (const { delta, ref, snapshot } of materialEntries) {
+      if (!snapshot.exists() || action === "NONE") continue;
+      const data = snapshot.data();
       const stock = Number(data.stockGrams ?? 0);
       const reserved = Number(data.reservedGrams ?? 0);
-      const reservedForOrder = usages
-        .filter((u) => u.materialId === entry.materialId)
-        .reduce((sum, u) => sum + Number(u.reservedGrams ?? 0), 0);
       let stockAfter = stock;
       let reservedAfter = reserved;
-      let quantity = entry.grams;
+      let quantity = 0;
+      let movementType: InventoryMovementType | null = null;
 
-      if (action === "RESERVE") {
-        reservedAfter += entry.grams;
+      if (action === "RESERVE" && delta.reserveDelta > 0) {
+        reservedAfter += delta.reserveDelta;
+        quantity = delta.reserveDelta;
         movementType = "RESERVATION";
-      } else if (action === "CONSUME") {
-        stockAfter -= entry.grams;
-        reservedAfter -= Math.min(reservedForOrder, entry.grams);
+      } else if (action === "CONSUME" && delta.consumeDelta > 0) {
+        stockAfter = Math.max(0, stock - delta.consumeDelta);
+        reservedAfter = Math.max(0, reserved - delta.releaseDelta);
+        quantity = delta.consumeDelta;
         movementType = "CONSUMPTION";
-      } else if (action === "RELEASE") {
-        quantity = reservedForOrder;
-        if (quantity <= 0) continue;
-        reservedAfter = Math.max(0, reserved - quantity);
+      } else if (action === "RELEASE" && delta.releaseDelta > 0) {
+        reservedAfter = Math.max(0, reserved - delta.releaseDelta);
+        quantity = delta.releaseDelta;
         movementType = "RELEASE";
       }
 
-      transaction.update(entry.ref, {
+      if (!movementType || quantity <= 0) continue;
+
+      transaction.update(ref, {
         stockGrams: stockAfter,
         reservedGrams: reservedAfter,
         inStock: stockAfter - reservedAfter > 0,
@@ -145,12 +164,12 @@ export async function transitionOrderStatus(order: Order, nextStatus: OrderStatu
       });
       const movementRef = doc(collection(db, "inventoryMovements"));
       transaction.set(movementRef, {
-        materialId: entry.materialId,
-        materialName: data.name ?? entry.materialId,
+        materialId: delta.materialId,
+        materialName: data.name ?? delta.materialId,
         type: movementType,
         quantityGrams: quantity,
         orderId: order.id,
-        reason: `Mudanca de ${order.status} para ${nextStatus}`,
+        reason: `Mudanca de ${fromStatus} para ${nextStatus}`,
         adminId: auth.currentUser?.uid ?? null,
         stockAfterGrams: stockAfter,
         reservedAfterGrams: reservedAfter,
@@ -158,17 +177,28 @@ export async function transitionOrderStatus(order: Order, nextStatus: OrderStatu
       });
     }
 
-    const updatedUsages: MaterialUsage[] = usages.map((usage) => {
+    const updatedUsages: MaterialUsage[] = rawUsages.map((usage) => {
       if (usage.inventoryTracked === false) return usage;
-      if (action === "RESERVE") return { ...usage, reservedGrams: usage.estimatedGrams };
-      if (action === "CONSUME")
-        return { ...usage, reservedGrams: 0, consumedGrams: usage.estimatedGrams };
-      if (action === "RELEASE") return { ...usage, reservedGrams: 0 };
+      const estimated = Math.max(0, Number(usage.estimatedGrams) || 0);
+      const consumed = Math.max(0, Number(usage.consumedGrams ?? 0) || 0);
+      if (action === "RESERVE") {
+        return {
+          ...usage,
+          reservedGrams: Math.max(0, estimated - consumed),
+        };
+      }
+      if (action === "CONSUME") {
+        return { ...usage, reservedGrams: 0, consumedGrams: estimated };
+      }
+      if (action === "RELEASE") {
+        return { ...usage, reservedGrams: 0 };
+      }
       return usage;
     });
+
     transaction.update(orderRef, {
       status: nextStatus,
-      ...(totals.size ? { materialUsages: updatedUsages } : {}),
+      ...(deltas.length ? { materialUsages: updatedUsages } : {}),
       updatedAt: serverTimestamp(),
     });
   });

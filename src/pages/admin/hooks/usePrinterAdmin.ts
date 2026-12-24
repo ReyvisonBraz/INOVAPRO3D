@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { getDownloadURL, ref as storageRef, uploadBytes } from "firebase/storage";
 import { toast } from "sonner";
 import { auth, getStorageInstance } from "../../../services/firebase";
 import {
@@ -15,6 +14,10 @@ import {
 } from "../../../services/printers";
 import { pickDefaultPrinter } from "../../../lib/printers";
 import { fileToWebpBlob } from "../../../lib/adminHelpers";
+import {
+  isAllowedRasterImageFile,
+  PUBLIC_ASSET_CACHE_CONTROL,
+} from "../../../lib/imageCompression";
 import { DEFAULT_MACHINE, type MachineConfig } from "../../../lib/pricing";
 import type { Printer } from "../../../types/domain";
 
@@ -190,8 +193,8 @@ export function usePrinterAdmin({ printers, printersBlocked, fetchData, machineC
       toast.error("Sessão expirada. Entre novamente.");
       return;
     }
-    if (!file.type.startsWith("image/")) {
-      toast.error("Selecione um arquivo de imagem.");
+    if (!isAllowedRasterImageFile(file)) {
+      toast.error("Selecione uma imagem válida (JPG, PNG, WebP, AVIF ou GIF).");
       return;
     }
     // A regra do Storage exige < 10 MB. Barramos antes, com margem, para dar
@@ -203,9 +206,13 @@ export function usePrinterAdmin({ printers, printersBlocked, fetchData, machineC
     setIsUploadingPrinterPhoto(true);
     try {
       const image = await fileToWebpBlob(file);
+      const { getDownloadURL, ref: storageRef, uploadBytes } = await import("firebase/storage");
       const path = `printers/${Date.now()}_${Math.random().toString(36).slice(2)}.webp`;
       const fileRef = storageRef(await getStorageInstance(), path);
-      await uploadBytes(fileRef, image, { contentType: "image/webp" });
+      await uploadBytes(fileRef, image, {
+        contentType: "image/webp",
+        cacheControl: PUBLIC_ASSET_CACHE_CONTROL,
+      });
       const url = await getDownloadURL(fileRef);
       setPrinterForm((previous) => ({ ...previous, photoUrl: url }));
       toast.success("Foto enviada!");

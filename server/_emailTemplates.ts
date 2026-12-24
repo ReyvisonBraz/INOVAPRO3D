@@ -20,7 +20,8 @@ function brl(v?: number): string {
 }
 
 function paymentLabel(method?: string): string {
-  if (method === "pix_manual") return "PIX";
+  if (method === "pix_manual") return "PIX Manual";
+  if (method === "pix" || method === "mercadopago") return "PIX (Mercado Pago)";
   if (method === "stripe") return "Cartão ou PIX (Stripe)";
   return method || "—";
 }

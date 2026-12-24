@@ -243,6 +243,7 @@ export default function AdminDashboard() {
   // ── Ações sobre registros (status, exclusão, rastreio) ──
   const {
     updateStatus,
+    cancelOrders,
     deleteItem,
     deleteItems,
     restoreTrashItem,
@@ -799,6 +800,15 @@ export default function AdminDashboard() {
                     "Cancelar Pedido",
                     `Deseja cancelar o pedido #${o.id.slice(0, 12)} de ${o.userName}?`,
                     () => updateStatus("orders", o.id, "CANCELED"),
+                    true,
+                    "Sim, Cancelar",
+                  )
+                }
+                onCancelOrders={(selected) =>
+                  triggerConfirm(
+                    "Cancelar Pedidos",
+                    `Deseja cancelar ${selected.length} ${selected.length === 1 ? "pedido selecionado" : "pedidos selecionados"}?`,
+                    () => void cancelOrders(selected),
                     true,
                     "Sim, Cancelar",
                   )

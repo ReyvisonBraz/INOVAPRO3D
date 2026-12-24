@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { aggregateMaterialUsages, availableStock, inventoryActionForTransition } from "./inventory";
+import {
+  aggregateMaterialUsages,
+  availableStock,
+  inventoryActionForTransition,
+  planInventoryTransition,
+} from "./inventory";
 
 describe("inventory", () => {
   it("agrega o mesmo filamento usado em varios itens", () => {
@@ -40,5 +45,35 @@ describe("inventory", () => {
     expect(inventoryActionForTransition("QUEUE", "PRINTING")).toBe("CONSUME");
     expect(inventoryActionForTransition("QUEUE", "CANCELED")).toBe("RELEASE");
     expect(inventoryActionForTransition("PAID", "PAID")).toBe("NONE");
+  });
+
+  it("evita dupla reserva ao retornar para QUEUE", () => {
+    const plan = planInventoryTransition("PENDING_PAYMENT", "QUEUE", [
+      { materialId: "pla", estimatedGrams: 100, reservedGrams: 100 },
+    ]);
+    expect(plan.action).toBe("RESERVE");
+    expect(plan.deltas[0].reserveDelta).toBe(0);
+    expect(plan.deltas[0].neededFromAvailable).toBe(0);
+  });
+
+  it("evita duplo consumo no ciclo PRINTING → QUEUE → PRINTING", () => {
+    const backToQueue = planInventoryTransition("PRINTING", "QUEUE", [
+      { materialId: "pla", estimatedGrams: 120, consumedGrams: 120 },
+    ]);
+    expect(backToQueue.deltas[0].reserveDelta).toBe(0);
+
+    const backToPrint = planInventoryTransition("QUEUE", "PRINTING", [
+      { materialId: "pla", estimatedGrams: 120, consumedGrams: 120 },
+    ]);
+    expect(backToPrint.deltas[0].consumeDelta).toBe(0);
+    expect(backToPrint.deltas[0].neededFromAvailable).toBe(0);
+  });
+
+  it("libera apenas reserva pendente e nunca devolve material já consumido", () => {
+    const plan = planInventoryTransition("PRINTING", "CANCELED", [
+      { materialId: "pla", estimatedGrams: 100, reservedGrams: 0, consumedGrams: 100 },
+    ]);
+    expect(plan.action).toBe("RELEASE");
+    expect(plan.deltas[0].releaseDelta).toBe(0);
   });
 });

@@ -131,10 +131,30 @@ export async function loadOrderForNotification(
   };
 }
 
+/**
+ * Garante envio único da notificação de novo pedido entre chamadas repetidas
+ * ou concorrentes. Retorna `true` apenas na primeira vez que o pedido é marcado.
+ */
+export async function claimOrderNotification(
+  db: FirebaseFirestore.Firestore,
+  orderId: string,
+): Promise<boolean> {
+  const ref = db.collection("orders").doc(orderId);
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return false;
+    const data = snap.data();
+    if (data?.notificationSentAt) return false;
+    tx.update(ref, { notificationSentAt: new Date() });
+    return true;
+  });
+}
+
 const PAYMENT_LABELS: Record<string, string> = {
   stripe: "Stripe (cartão/PIX)",
   pix_manual: "PIX Manual",
-  mercadopago: "Mercado Pago (PIX)",
+  pix: "PIX (Mercado Pago)",
+  mercadopago: "PIX (Mercado Pago)",
   manual: "Combinado com o cliente",
 };
 

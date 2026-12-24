@@ -11,25 +11,12 @@ import { sendEmail } from "../../server/_email.js";
 import { orderConfirmationEmail } from "../../server/_emailTemplates.js";
 import {
   buildOrderTelegramMessage,
+  claimOrderNotification,
   loadOrderForNotification,
   resolveTrustedIdentity,
 } from "../../server/_orderNotification.js";
+import { sendTelegram } from "../../server/_telegram.js";
 import { applyLegacyGuards } from "../../server/_middleware/vercelGuards.js";
-
-async function notifyTelegram(text: string): Promise<void> {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  const chatId = process.env.TELEGRAM_CHAT_ID;
-  if (!token || !chatId) return;
-  try {
-    await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, text, parse_mode: "HTML" }),
-    });
-  } catch {
-    /* nunca deixar notificação quebrar o fluxo */
-  }
-}
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   // O espelho Express (server.ts) sempre teve `rateLimit(5)` nesta rota; esta
@@ -56,8 +43,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
   const order = lookup.data;
 
+  const claimed = await claimOrderNotification(adminDb, order.orderId);
+  if (!claimed) {
+    res.status(200).json({ ok: true, sent: false, alreadySent: true });
+    return;
+  }
+
   const appUrl = process.env.APP_URL || "https://www.inovapro3d.com.br";
-  await notifyTelegram(buildOrderTelegramMessage(order, appUrl));
+  await sendTelegram(buildOrderTelegramMessage(order, appUrl));
 
   if (order.customerEmail) {
     const emailData = orderConfirmationEmail({
@@ -76,5 +69,5 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     });
   }
 
-  res.status(200).json({ ok: true });
+  res.status(200).json({ ok: true, sent: true });
 }

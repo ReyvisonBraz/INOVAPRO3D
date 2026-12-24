@@ -38,8 +38,8 @@ export interface ComputedLine {
 export type ComputeResult =
   { ok: true; lines: ComputedLine[]; total: number } | { ok: false; error: string };
 
-const MAX_ITEMS = 50;
-const MAX_QTY = 99;
+export const MAX_ITEMS = 50;
+export const MAX_QTY = 99;
 
 function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
@@ -53,7 +53,7 @@ export function computeOrderTotal(
   if (!Array.isArray(items) || items.length === 0) return { ok: false, error: "Pedido sem itens." };
   if (items.length > MAX_ITEMS) return { ok: false, error: "Itens demais no pedido." };
 
-  const lines: ComputedLine[] = [];
+  const aggregated = new Map<string, ComputedLine>();
   for (const it of items) {
     if (!it || it.type !== "PRODUCT") return { ok: false, error: "Tipo de item não suportado." };
     const productId = it.productId;
@@ -78,18 +78,27 @@ export function computeOrderTotal(
         ? product.productionMaterial
         : "PLA";
     const unitPrice = round2(base);
-    const lineTotal = round2(unitPrice * qty);
-    lines.push({
-      productId,
-      materialId,
-      productionMaterial,
-      name: product.name ?? productId,
-      quantity: qty,
-      unitPrice,
-      lineTotal,
-    });
+
+    const existing = aggregated.get(productId);
+    if (existing) {
+      // Consolida linhas repetidas do mesmo produto para impedir burlar MAX_QTY.
+      const mergedQty = Math.min(MAX_QTY, existing.quantity + qty);
+      existing.quantity = mergedQty;
+      existing.lineTotal = round2(existing.unitPrice * mergedQty);
+    } else {
+      aggregated.set(productId, {
+        productId,
+        materialId,
+        productionMaterial,
+        name: product.name ?? productId,
+        quantity: qty,
+        unitPrice,
+        lineTotal: round2(unitPrice * qty),
+      });
+    }
   }
 
+  const lines = [...aggregated.values()];
   const total = round2(lines.reduce((s, l) => s + l.lineTotal, 0));
   if (total <= 0) return { ok: false, error: "Total inválido." };
   return { ok: true, lines, total };

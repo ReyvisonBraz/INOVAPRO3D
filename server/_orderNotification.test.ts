@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildOrderTelegramMessage,
+  claimOrderNotification,
   loadOrderForNotification,
   resolveTrustedIdentity,
   resolveVerifiedEmail,
@@ -177,5 +178,65 @@ describe("buildOrderTelegramMessage", () => {
     expect(message).toContain("&lt;a/href=https://evil.com&gt;");
     // A marcação legítima do template continua intacta.
     expect(message).toContain("<b>Novo Pedido — INOVAPRO3D</b>");
+  });
+
+  it("exibe rótulo consistente para pix e mercadopago", () => {
+    const pixMessage = buildOrderTelegramMessage(
+      {
+        orderId: "ped-pix",
+        customerName: "Ana",
+        customerEmail: "ana@example.com",
+        total: 100,
+        itemCount: 1,
+        paymentMethod: "pix",
+      },
+      "https://exemplo.test",
+    );
+    const mpMessage = buildOrderTelegramMessage(
+      {
+        orderId: "ped-mp",
+        customerName: "Ana",
+        customerEmail: "ana@example.com",
+        total: 100,
+        itemCount: 1,
+        paymentMethod: "mercadopago",
+      },
+      "https://exemplo.test",
+    );
+    expect(pixMessage).toContain("PIX (Mercado Pago)");
+    expect(mpMessage).toContain("PIX (Mercado Pago)");
+  });
+});
+
+describe("claimOrderNotification", () => {
+  it("permite envio apenas na primeira tentativa", async () => {
+    const store = new Map<string, Record<string, unknown>>([["ped-1", { total: 100 }]]);
+    const db = {
+      collection: () => ({
+        doc: (id: string) => ({ id }),
+      }),
+      runTransaction: async <T>(
+        fn: (tx: {
+          get: (ref: { id: string }) => Promise<{
+            exists: boolean;
+            data: () => Record<string, unknown> | undefined;
+          }>;
+          update: (ref: { id: string }, patch: Record<string, unknown>) => void;
+        }) => Promise<T>,
+      ) =>
+        fn({
+          get: async (ref) => ({
+            exists: store.has(ref.id),
+            data: () => store.get(ref.id),
+          }),
+          update: (ref, patch) => {
+            store.set(ref.id, { ...(store.get(ref.id) ?? {}), ...patch });
+          },
+        }),
+    } as unknown as FirebaseFirestore.Firestore;
+
+    expect(await claimOrderNotification(db, "ped-1")).toBe(true);
+    expect(await claimOrderNotification(db, "ped-1")).toBe(false);
+    expect(await claimOrderNotification(db, "inexistente")).toBe(false);
   });
 });

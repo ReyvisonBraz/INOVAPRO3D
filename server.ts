@@ -10,8 +10,14 @@ import path from "path";
 import { createServer as createViteServer } from "vite";
 import { isTrustedCspDocument, parseCspReportPayload } from "./server/_cspReport.ts";
 import { recordCspReports } from "./server/_cspReportRecorder.ts";
+import { createAuthoritativeOrder } from "./server/_createOrder.ts";
+import { escapeHtml } from "./server/_escapeHtml.ts";
+import { proxyExternalImage } from "./server/_imageProxy.ts";
+import { AppError } from "./server/_observability/appError.ts";
 import { createRequestContext } from "./server/_observability/context.ts";
-import { readModelMetadata, isAllowedImportHost } from "./server/_modelMetadata.ts";
+import { sendApiError } from "./server/_observability/http.ts";
+import { logEvent } from "./server/_observability/logger.ts";
+import { readModelMetadata } from "./server/_modelMetadata.ts";
 import { getAdminDb, isAdminSdkConfigured } from "./server/firebaseAdmin.ts";
 import { requireIdentity } from "./server/_middleware/expressGuards.ts";
 import { checkRateLimit, clientIp } from "./server/_rateLimit.ts";
@@ -24,21 +30,16 @@ import {
 } from "./server/_sitemap.ts";
 import { sendEmail } from "./server/_email.ts";
 import { orderConfirmationEmail } from "./server/_emailTemplates.ts";
-import {
-  computeOrderTotal,
-  type OrderLineInput,
-  type ProductRecord,
-  type MaterialRecord,
-} from "./server/_orderPricing.ts";
-import { calculatePixTotal, DEFAULT_PIX_DISCOUNT_PERCENT } from "./shared/commercePricing.ts";
 import { extractSlicerImageWithGemini } from "./server/_slicerImage.ts";
 import {
   buildOrderTelegramMessage,
+  claimOrderNotification,
   loadOrderForNotification,
   resolveTrustedIdentity,
   resolveVerifiedEmail,
 } from "./server/_orderNotification.ts";
 import { resolveServerRuntime } from "./server/_serverRuntime.ts";
+import { sendTelegram } from "./server/_telegram.ts";
 import {
   buildCspPolicy,
   CSP_HEADER_NAME,
@@ -46,29 +47,10 @@ import {
   reportingEndpointsHeader,
 } from "./shared/security/cspPolicy.ts";
 
-// ── Image proxy host allowlist ─────────────────────────────────────────────
-// Model-import hosts plus the CDNs they serve images from.
-const IMAGE_PROXY_EXTRA_HOSTS = (
-  process.env.IMAGE_PROXY_ALLOWED_HOSTS ||
-  "bblmw.com,bblmw.cn,thingiverse.com,printables.com,prusa3d.com,cults3d.com,myminifactory.com"
-)
-  .split(",")
-  .map((h) => h.trim().toLowerCase())
-  .filter(Boolean);
-
-function isAllowedImageHost(hostname: string): boolean {
-  const host = hostname.toLowerCase();
-  if (isAllowedImportHost(host)) return true;
-  return IMAGE_PROXY_EXTRA_HOSTS.some(
-    (allowed) => host === allowed || host.endsWith(`.${allowed}`),
-  );
-}
+const ORDER_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
+const PAYMENT_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 
 // ── Rate limiter compartilhado (persistido no Firestore) ───────────────────
-// A chave é o path da rota — cada `app.x("/api/rota", rateLimit(n), ...)"
-// continua isolado dos demais, igual ao `Map` que este código substituiu.
-// Ver server/_rateLimit.ts para por que o contador não pode mais viver só na
-// memória do processo.
 function rateLimit(maxPerMinute: number) {
   return async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     const { allowed, retryAfterSeconds } = await checkRateLimit(
@@ -85,24 +67,10 @@ function rateLimit(maxPerMinute: number) {
   };
 }
 
-// ── Telegram helper ────────────────────────────────────────────────────────
-async function sendTelegram(message: string): Promise<void> {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  const chatId = process.env.TELEGRAM_CHAT_ID;
-  if (!token || !chatId) return;
-  try {
-    await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, text: message, parse_mode: "HTML" }),
-    });
-  } catch {
-    /* silent — notification failure must never break the order flow */
-  }
-}
-
 async function startServer() {
   const app = express();
+  app.disable("x-powered-by");
+
   const PORT = Number(process.env.PORT) || 3000;
   const distPath = path.join(process.cwd(), "dist");
   const runtime = resolveServerRuntime({
@@ -112,21 +80,34 @@ async function startServer() {
     distExists: existsSync(path.join(distPath, "index.html")),
   });
 
-  // Mantém bibliotecas e diagnósticos alinhados ao modo efetivo. Isso é
-  // especialmente importante quando `npm start` seleciona produção pelo flag
-  // explícito, sem depender de sintaxe de variável de ambiente do shell.
+  // Mantém bibliotecas e diagnósticos alinhados ao modo efetivo.
   process.env.NODE_ENV = runtime.mode;
   console.log(`[runtime] modo=${runtime.mode} origem=${runtime.source}`);
   runtime.warnings.forEach((warning) => console.warn(`[runtime] aviso: ${warning}`));
 
+  // Headers base aplicados antes de todas as rotas (/api/*, /sitemap.xml e SPA).
+  app.use((_req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("X-Frame-Options", "DENY");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+    res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(self)");
+    if (runtime.isProduction) {
+      res.setHeader("Strict-Transport-Security", "max-age=63072000; includeSubDomains");
+    }
+    next();
+  });
+
   app.post(
     "/api/calculator/extract-slicer",
     rateLimit(12),
-    express.json({ limit: "5mb" }),
-    async (req, res) => {
+    async (req, res, next) => {
       const identity = await requireIdentity(req, res, { auth: "admin" });
       if (identity === false) return;
-
+      next();
+    },
+    express.json({ limit: "5mb" }),
+    async (req, res) => {
       const imageData = typeof req.body?.imageData === "string" ? req.body.imageData : "";
       const mimeType = typeof req.body?.mimeType === "string" ? req.body.mimeType : "";
       if (
@@ -150,7 +131,6 @@ async function startServer() {
     },
   );
 
-  // O navegador pode usar o formato legado ou a Reporting API moderna.
   // Esta rota vem antes do parser JSON global para impor um limite próprio e
   // aceitar os media types específicos de CSP.
   app.post(
@@ -198,113 +178,42 @@ async function startServer() {
   app.use(express.json());
 
   // ── Criação de pedido com preço recalculado no servidor ───────────────────
-  // O cliente envia SÓ itens e quantidades. O total é recomputado do catálogo
-  // (Admin SDK bypassa as regras). Fecha a manipulação de preço via localStorage.
   app.post("/api/orders/create", rateLimit(10), async (req, res) => {
-    // `auth: "user"` nunca devolve `identity: null` no sucesso — só `false`
-    // (já respondeu) ou uma `Identity` de verdade. `!auth` narra os dois
-    // falsy (`false` e o `null` inalcançável) e sai com `Identity` puro.
+    const context = createRequestContext(req, "order-api", "create-order");
+    res.setHeader("X-Correlation-Id", context.correlationId);
+
     const auth = await requireIdentity(req, res, { auth: "user" });
     if (!auth) return;
-    const uid = auth.uid;
 
-    // `userName`/`userEmail` do corpo são ignorados de propósito — ver
-    // server/_orderNotification.ts. A identidade vem do token verificado.
-    const body = req.body as {
-      items?: OrderLineInput[];
-      phone?: unknown;
-    };
-    const items = Array.isArray(body.items) ? body.items : [];
+    const body = (req.body ?? {}) as { items?: unknown; phone?: unknown };
+    const result = await createAuthoritativeOrder({
+      adminDb: getAdminDb(),
+      uid: auth.uid,
+      decodedIdentity: auth,
+      items: body.items,
+      phone: body.phone,
+    });
 
-    const productIds = [
-      ...new Set(
-        items.filter((i) => i?.type === "PRODUCT" && i.productId).map((i) => i.productId as string),
-      ),
-    ];
-    const adminDb = getAdminDb();
-    const products = new Map<string, ProductRecord>();
-    const materials = new Map<string, MaterialRecord>();
-    try {
-      await Promise.all(
-        productIds.map(async (id) => {
-          const snap = await adminDb.collection("products").doc(id).get();
-          if (snap.exists) {
-            const d = snap.data()!;
-            products.set(id, {
-              basePrice: Number(d.basePrice),
-              active: d.active,
-              name: d.name,
-              productionMaterial: d.productionMaterial,
-            });
-          }
-        }),
-      );
-    } catch {
-      res.status(500).json({ error: "Erro ao carregar catálogo." });
-      return;
-    }
-
-    const result = computeOrderTotal(items, products, materials);
     if (!result.ok) {
-      res.status(400).json({ error: result.error });
+      sendApiError(res, context, result.error, result.logMeta);
       return;
     }
 
-    try {
-      const mercadoPagoEnabled = process.env.MERCADOPAGO_ENABLED === "true";
-      let pixDiscountPercent = DEFAULT_PIX_DISCOUNT_PERCENT;
-      if (mercadoPagoEnabled) {
-        const pricingSnapshot = await adminDb.collection("settings").doc("pricing").get();
-        const configuredPercent = Number(pricingSnapshot.data()?.pixDiscountPct);
-        if (Number.isFinite(configuredPercent)) pixDiscountPercent = configuredPercent;
-      }
-      const totals = mercadoPagoEnabled
-        ? calculatePixTotal(result.total, pixDiscountPercent)
-        : { subtotal: result.total, discount: 0, total: result.total };
-
-      const orderItems = result.lines.map((l) => ({
-        id: l.materialId ? `${l.productId}-${l.materialId}` : l.productId,
-        productId: l.productId,
-        materialId: l.materialId,
-        productionMaterial: l.productionMaterial,
-        name: l.name,
-        price: l.unitPrice,
-        quantity: l.quantity,
-        type: "PRODUCT",
-      }));
-      const identity = await resolveTrustedIdentity(adminDb, uid, auth);
-      const phone = typeof body.phone === "string" ? body.phone.slice(0, 32) : null;
-
-      const ref = await adminDb.collection("orders").add({
-        userId: uid,
-        userName: identity.name,
-        userEmail: identity.email,
-        phone,
-        items: orderItems,
-        subtotal: totals.subtotal,
-        discount: totals.discount,
-        pixDiscountPercent: mercadoPagoEnabled ? pixDiscountPercent : 0,
-        total: totals.total,
-        shippingRate: 0,
-        couponCode: null,
-        couponDiscount: null,
-        shippingAddress: null,
-        status: "PENDING_PAYMENT",
-        paymentMethod: mercadoPagoEnabled ? "pix" : "manual",
-        paymentProvider: mercadoPagoEnabled ? "mercadopago" : "manual",
-        createdAt: new Date(),
-      });
-      res.json({ orderId: ref.id, ...totals });
-    } catch {
-      res.status(500).json({ error: "Erro ao criar pedido." });
-    }
+    logEvent("info", context, "Pedido criado", {
+      orderId: result.data.orderId,
+      userId: auth.uid,
+      itemCount: result.data.itemCount,
+      paymentMethod: result.data.paymentMethod,
+    });
+    res.status(200).json({
+      orderId: result.data.orderId,
+      subtotal: result.data.subtotal,
+      discount: result.data.discount,
+      total: result.data.total,
+    });
   });
 
   // ── New order notification ─────────────────────────────────────────────────
-  // Espelha api/notify/new-order.ts (runtime de produção na Vercel). O corpo
-  // carrega apenas `orderId`: identidade vem do token e valores vêm do pedido;
-  // o chamador precisa ser o dono dele. Aceitar esses campos do corpo
-  // fazia da rota um relay de e-mail com a reputação do nosso domínio.
   app.post("/api/notify/new-order", rateLimit(5), async (req, res) => {
     const auth = await requireIdentity(req, res, { auth: "user" });
     if (!auth) return;
@@ -320,11 +229,16 @@ async function startServer() {
       return;
     }
     const order = lookup.data;
-    const appUrl = process.env.APP_URL || "https://www.inovapro3d.com.br";
 
+    const claimed = await claimOrderNotification(adminDb, order.orderId);
+    if (!claimed) {
+      res.status(200).json({ ok: true, sent: false, alreadySent: true });
+      return;
+    }
+
+    const appUrl = process.env.APP_URL || "https://www.inovapro3d.com.br";
     await sendTelegram(buildOrderTelegramMessage(order, appUrl));
 
-    // E-mail de confirmação para o cliente (SendPulse). No-op se não configurado.
     if (order.customerEmail) {
       const mail = orderConfirmationEmail({
         orderId: order.orderId,
@@ -342,32 +256,52 @@ async function startServer() {
       });
     }
 
-    res.json({ sent: true });
+    res.status(200).json({ ok: true, sent: true });
   });
 
   // ── Mercado Pago - Process Payment ─────────────────────────────────────────
   app.post("/api/mercadopago/process-payment", rateLimit(10), async (req, res) => {
+    const context = createRequestContext(req, "payment-api", "create-pix");
+    res.setHeader("X-Correlation-Id", context.correlationId);
+
     if (process.env.MERCADOPAGO_ENABLED !== "true") {
-      res.status(503).json({ error: "Pagamento indisponível no momento." });
+      sendApiError(
+        res,
+        context,
+        new AppError("PAYMENT_CONFIGURATION_ERROR", {
+          technicalMessage: "Integração Mercado Pago desabilitada",
+        }),
+      );
       return;
     }
 
-    const auth = await requireIdentity(req, res, { auth: "user" });
+    if (!isAdminSdkConfigured()) {
+      sendApiError(
+        res,
+        context,
+        new AppError("PAYMENT_CONFIGURATION_ERROR", {
+          technicalMessage: "Firebase Admin SDK não configurado",
+        }),
+      );
+      return;
+    }
+
+    const auth = await requireIdentity(req, res, { auth: "user", requireAdminSdk: false });
     if (!auth) return;
 
-    const accessToken = process.env.MERCADOPAGO_ACCESS_TOKEN;
-    if (!accessToken) {
-      res.status(503).json({ error: "Pagamento não configurado." });
-      return;
-    }
-
-    const { orderId, paymentMethod = "pix" } = req.body as {
+    const { orderId, paymentMethod = "pix" } = (req.body ?? {}) as {
       orderId?: string;
       paymentMethod?: "pix";
     };
 
-    if (!orderId || paymentMethod !== "pix") {
-      res.status(400).json({ error: "orderId e pagamento Pix são obrigatórios." });
+    if (!orderId || !ORDER_ID_RE.test(orderId) || paymentMethod !== "pix") {
+      sendApiError(
+        res,
+        context,
+        new AppError("INVALID_REQUEST", {
+          technicalMessage: "orderId inválido/ausente ou paymentMethod diferente de pix",
+        }),
+      );
       return;
     }
 
@@ -378,13 +312,27 @@ async function startServer() {
         paymentMethod,
         userId: auth.uid,
         verifiedPayerEmail: resolveVerifiedEmail(auth) ?? undefined,
+        context,
       });
 
       if (!result.success) {
-        res.status(400).json({ error: result.error });
+        sendApiError(
+          res,
+          context,
+          new AppError(result.errorCode ?? "PAYMENT_PROCESSING_FAILED", {
+            technicalMessage: result.error,
+            details: result.errorDetails,
+          }),
+          { orderId },
+        );
         return;
       }
 
+      logEvent("info", context, "Pagamento processado com sucesso", {
+        orderId,
+        paymentId: result.paymentId,
+        status: result.status,
+      });
       res.status(200).json({
         success: true,
         paymentId: result.paymentId,
@@ -397,23 +345,46 @@ async function startServer() {
         attemptNumber: result.attemptNumber,
       });
     } catch (error) {
-      console.error("[mercadopago] Erro ao processar pagamento:", error);
-      const message = error instanceof Error ? error.message : "Erro ao processar pagamento";
-      res.status(500).json({ error: message });
+      sendApiError(
+        res,
+        context,
+        new AppError("PAYMENT_PROCESSING_FAILED", {
+          cause: error,
+          technicalMessage: "Falha inesperada ao processar o pagamento",
+        }),
+        { orderId },
+      );
     }
   });
 
   // ── Mercado Pago - Webhook ─────────────────────────────────────────────────
-  app.post("/api/mercadopago/webhook", async (req, res) => {
+  app.post("/api/mercadopago/webhook", rateLimit(120), async (req, res) => {
+    const context = createRequestContext(req, "payment-webhook", "receive-notification");
+    res.setHeader("X-Correlation-Id", context.correlationId);
+
     if (!isAdminSdkConfigured()) {
-      res.status(503).json({ error: "Serviço indisponível." });
+      sendApiError(
+        res,
+        context,
+        new AppError("PAYMENT_CONFIGURATION_ERROR", {
+          technicalMessage: "Firebase Admin SDK não configurado para o webhook",
+        }),
+      );
       return;
     }
 
     const queryDataId = req.query["data.id"];
-    const paymentId = String(queryDataId ?? req.body?.data?.id ?? "");
-    if (!paymentId) {
-      res.status(200).json({ received: true, outcome: "ignored" });
+    const rawPaymentId =
+      (Array.isArray(queryDataId) ? queryDataId[0] : queryDataId) ?? req.body?.data?.id ?? "";
+    const paymentId = String(rawPaymentId).trim();
+    if (!paymentId || !PAYMENT_ID_RE.test(paymentId)) {
+      logEvent("info", context, "Notificação sem pagamento válido ignorada", {
+        action: req.body?.action,
+        type: req.body?.type,
+      });
+      res
+        .status(200)
+        .json({ received: true, outcome: "ignored", correlationId: context.correlationId });
       return;
     }
 
@@ -425,7 +396,15 @@ async function startServer() {
       secret: process.env.MERCADOPAGO_WEBHOOK_SECRET,
     });
     if (!validation.valid) {
-      res.status(401).json({ error: "Assinatura inválida." });
+      sendApiError(
+        res,
+        context,
+        new AppError("WEBHOOK_SIGNATURE_INVALID", {
+          technicalMessage: "Assinatura da notificação inválida",
+          details: { reason: validation.reason },
+        }),
+        { paymentId },
+      );
       return;
     }
 
@@ -435,61 +414,101 @@ async function startServer() {
         paymentId,
         action: req.body?.action,
         type: req.body?.type,
+        context,
       });
-      res.status(200).json({ received: true, outcome });
+      const level =
+        outcome === "amount_mismatch" || outcome === "currency_mismatch"
+          ? "error"
+          : outcome === "ignored_stale"
+            ? "warn"
+            : "info";
+      logEvent(level, context, "Webhook processado", { paymentId, outcome });
+      res.status(200).json({ received: true, outcome, correlationId: context.correlationId });
     } catch (error) {
-      console.error("[mercadopago-webhook] Erro:", error);
-      res.status(500).json({ error: "Erro ao processar webhook." });
+      sendApiError(
+        res,
+        context,
+        new AppError("PAYMENT_PROCESSING_FAILED", {
+          cause: error,
+          technicalMessage: "Falha ao processar notificação de pagamento",
+        }),
+        { paymentId },
+      );
     }
   });
 
   // ── Mercado Pago - Payment Status ──────────────────────────────────────────
-  // O espelho serverless (api/mercadopago/payment-status.ts) já limitava a
-  // 30/min; esta rota nunca teve limite nenhum.
   app.get("/api/mercadopago/payment-status", rateLimit(30), async (req, res) => {
-    const auth = await requireIdentity(req, res, { auth: "user" });
+    const context = createRequestContext(req, "payment-api", "get-payment-status");
+    res.setHeader("X-Correlation-Id", context.correlationId);
+
+    if (!isAdminSdkConfigured()) {
+      sendApiError(
+        res,
+        context,
+        new AppError("PAYMENT_CONFIGURATION_ERROR", {
+          technicalMessage: "Firebase Admin SDK não configurado",
+        }),
+      );
+      return;
+    }
+
+    const auth = await requireIdentity(req, res, { auth: "user", requireAdminSdk: false });
     if (!auth) return;
-    const uid = auth.uid;
 
-    const orderId = req.query.orderId as string;
-    if (!orderId) {
-      res.status(400).json({ error: "orderId é obrigatório." });
+    const rawOrderId = req.query.orderId;
+    const orderId = Array.isArray(rawOrderId) ? rawOrderId[0] : rawOrderId;
+    if (!orderId || typeof orderId !== "string" || !ORDER_ID_RE.test(orderId)) {
+      sendApiError(
+        res,
+        context,
+        new AppError("INVALID_REQUEST", { technicalMessage: "orderId ausente ou inválido" }),
+      );
       return;
     }
 
-    const adminDb = getAdminDb();
-    const orderDoc = await adminDb.collection("orders").doc(orderId).get();
+    try {
+      const orderDoc = await getAdminDb().collection("orders").doc(orderId).get();
+      if (!orderDoc.exists) {
+        sendApiError(res, context, new AppError("ORDER_NOT_FOUND"), { orderId });
+        return;
+      }
 
-    if (!orderDoc.exists) {
-      res.status(404).json({ error: "Pedido não encontrado." });
-      return;
+      const order = orderDoc.data()!;
+      if (order.userId !== auth.uid) {
+        sendApiError(res, context, new AppError("FORBIDDEN"), { orderId, userId: auth.uid });
+        return;
+      }
+
+      res.status(200).json({
+        orderId,
+        paymentStatus: order.paymentStatus || "NOT_STARTED",
+        paymentProvider: order.paymentProvider || "manual",
+        paymentProviderStatus: order.paymentProviderStatus,
+        paymentProviderStatusDetail: order.paymentProviderStatusDetail,
+        paymentMethod: order.paymentMethod,
+        paidAt: order.paidAt,
+        paymentUpdatedAt: order.paymentUpdatedAt,
+      });
+    } catch (error) {
+      sendApiError(
+        res,
+        context,
+        new AppError("PAYMENT_PROCESSING_FAILED", {
+          cause: error,
+          technicalMessage: "Falha ao consultar o pedido no Firestore",
+        }),
+        { orderId },
+      );
     }
-
-    const order = orderDoc.data()!;
-    if (order.userId !== uid) {
-      res.status(403).json({ error: "Você não tem permissão para consultar este pedido." });
-      return;
-    }
-
-    res.status(200).json({
-      orderId,
-      paymentStatus: order.paymentStatus || "NOT_STARTED",
-      paymentProvider: order.paymentProvider || "manual",
-      paymentProviderStatus: order.paymentProviderStatus,
-      paymentProviderStatusDetail: order.paymentProviderStatusDetail,
-      paymentMethod: order.paymentMethod,
-      paidAt: order.paidAt,
-      paymentUpdatedAt: order.paymentUpdatedAt,
-    });
   });
 
   // ── Relato de erro (automático + reportado pelo usuário) ───────────────────
-  // Sem auth (erros acontecem para visitantes anônimos), mas com rate limit.
   app.post("/api/report-error", rateLimit(20), async (req, res) => {
     try {
       const { valid, data, telegramText } = buildErrorReport(req.body || {});
       if (!valid) {
-        res.status(400).json({ id: null });
+        res.status(400).json({ id: null, error: "Relato vazio." });
         return;
       }
       let id: string | null = null;
@@ -501,10 +520,10 @@ async function startServer() {
           console.error("[report-error] falha ao gravar no Firestore:", err);
         }
       }
-      await sendTelegram(telegramText + (id ? `🔑 <code>${id}</code>` : ""));
-      res.json({ id });
+      await sendTelegram(telegramText + (id ? `🔑 <code>${escapeHtml(id)}</code>` : ""));
+      res.status(200).json({ id });
     } catch {
-      res.json({ id: null });
+      res.status(200).json({ id: null });
     }
   });
 
@@ -536,86 +555,38 @@ async function startServer() {
 
   // Status and diagnostics endpoint.
   app.get("/api/health", (_req, res) => {
-    res.json({
+    res.setHeader("Cache-Control", "no-store");
+    res.status(200).json({
       status: "online",
       timestamp: new Date().toISOString(),
       environment: runtime.mode,
       checks: {
         firebase: "pending",
         storage: "online",
-        memoryUsage: process.memoryUsage(),
+        runtime: "express",
       },
     });
   });
 
-  // Proxy external images so the browser can load them CORS-safely for canvas
-  // conversion. Admin-only: só é chamado por src/lib/adminHelpers.tsx, do
-  // painel de produtos. Anônimo, era uma rota de fetch arbitrário — o
-  // servidor buscava qualquer URL https de host permitido e devolvia o
-  // corpo, sem revalidar o destino final após redirect.
+  // Proxy external images (admin-only, SSRF-safe, raster-only).
   app.get("/api/proxy-image", rateLimit(60), async (req, res) => {
     const auth = await requireIdentity(req, res, { auth: "admin" });
     if (!auth) return;
-    const rawUrl = typeof req.query.url === "string" ? req.query.url.trim() : "";
-    if (!rawUrl) {
-      res.status(400).json({ error: "url obrigatória" });
+
+    const rawUrl = typeof req.query.url === "string" ? req.query.url : "";
+    const result = await proxyExternalImage(rawUrl);
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error });
       return;
     }
-    let parsed: URL;
-    try {
-      parsed = new URL(rawUrl);
-    } catch {
-      res.status(400).json({ error: "url inválida" });
-      return;
-    }
-    if (parsed.protocol !== "https:") {
-      res.status(400).json({ error: "protocolo inválido" });
-      return;
-    }
-    if (!isAllowedImageHost(parsed.hostname)) {
-      res.status(403).json({ error: "host não permitido" });
-      return;
-    }
-    try {
-      const upstream = await fetch(rawUrl, {
-        headers: {
-          "User-Agent": "Mozilla/5.0 (compatible; INOVAPRO3D/1.0; +https://inovapro3d.com)",
-        },
-        redirect: "follow",
-      });
-      if (!upstream.ok) {
-        res.status(upstream.status).json({ error: "upstream error" });
-        return;
-      }
-      const contentType = upstream.headers.get("content-type") || "image/jpeg";
-      if (!contentType.startsWith("image/")) {
-        res.status(415).json({ error: "não é imagem" });
-        return;
-      }
-      const MAX_BYTES = 15 * 1024 * 1024;
-      const contentLength = Number(upstream.headers.get("content-length") || 0);
-      if (contentLength > MAX_BYTES) {
-        res.status(413).json({ error: "imagem grande demais" });
-        return;
-      }
-      res.setHeader("Content-Type", contentType);
-      res.setHeader("Access-Control-Allow-Origin", "*");
-      res.setHeader("Cache-Control", "public, max-age=3600");
-      const buf = Buffer.from(await upstream.arrayBuffer());
-      if (buf.byteLength > MAX_BYTES) {
-        res.status(413).json({ error: "imagem grande demais" });
-        return;
-      }
-      res.send(buf);
-    } catch (err) {
-      res.status(502).json({ error: err instanceof Error ? err.message : "erro ao buscar imagem" });
-    }
+
+    res.setHeader("Content-Type", result.contentType);
+    res.setHeader("Cache-Control", "private, max-age=300");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.status(200).send(result.body);
   });
 
-  // Admin-only: só é chamado por src/pages/admin/hooks/useProductAdmin.ts, ao
-  // importar um modelo por link. Anônimo, era um proxy de leitura de URL
-  // aberto a qualquer visitante, com o mesmo problema de redirect não
-  // revalidado do /api/proxy-image acima.
+  // Admin-only model metadata import.
   app.get("/api/model-metadata", rateLimit(20), async (req, res) => {
     const auth = await requireIdentity(req, res, { auth: "admin" });
     if (!auth) return;
@@ -624,9 +595,9 @@ async function startServer() {
     try {
       const result = await readModelMetadata(rawUrl);
       res.status(result.status).json(result.body);
-    } catch (error) {
+    } catch {
       res.status(400).json({
-        error: error instanceof Error ? error.message : "Nao foi possivel importar este link.",
+        error: "Nao foi possivel importar este link.",
       });
     }
   });
@@ -639,8 +610,6 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     // Paridade com vercel.json para quando o app é auto-hospedado (npm start).
-    // Em enforce desde a Onda 3: os relatos do modo Report-Only foram
-    // analisados e apontaram só dois violadores reais, ambos tratados.
     const cspPolicy = buildCspPolicy(readFileSync(path.join(distPath, "index.html"), "utf8"));
     let reportingEndpoint = reportingEndpointsHeader();
     try {
@@ -653,15 +622,6 @@ async function startServer() {
       console.warn("[csp] APP_URL não é um endpoint HTTPS válido; usando o coletor de produção.");
     }
     app.use((_req, res, next) => {
-      res.setHeader("X-Content-Type-Options", "nosniff");
-      res.setHeader("X-Frame-Options", "DENY");
-      res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-      res.setHeader("Strict-Transport-Security", "max-age=63072000; includeSubDomains");
-      res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
-      res.setHeader(
-        "Permissions-Policy",
-        "camera=(), microphone=(), geolocation=(), payment=(self)",
-      );
       res.setHeader("Reporting-Endpoints", reportingEndpoint);
       res.setHeader(CSP_HEADER_NAME, cspPolicy);
       next();

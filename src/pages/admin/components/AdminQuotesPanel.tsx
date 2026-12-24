@@ -53,8 +53,8 @@ const STATUS_STYLES: Record<string, { label: string; className: string }> = {
     className: "border-cyan-400/25 bg-cyan-400/10 text-cyan-300",
   },
   CONVERTED_TO_ORDER: {
-    label: "Faturado",
-    className: "border-emerald-400/25 bg-emerald-400/10 text-emerald-300",
+    label: "Pedido criado",
+    className: "border-blue-400/25 bg-blue-400/10 text-blue-300",
   },
   REJECTED: { label: "Recusado", className: "border-red-400/25 bg-red-400/10 text-red-300" },
   CANCELED: { label: "Cancelado", className: "border-white/15 bg-white/5 text-white/40" },

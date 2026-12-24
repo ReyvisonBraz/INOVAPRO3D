@@ -18,7 +18,11 @@ export type PaymentWebhookOutcome =
   | "ignored_stale"
   | "order_not_found"
   | "external_reference_missing"
-  | "amount_mismatch";
+  | "amount_mismatch"
+  | "currency_mismatch";
+
+const PAYMENT_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
+const ORDER_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
 
 function toUpdateData(
   data: Record<string, unknown>,
@@ -45,8 +49,13 @@ export async function processPaymentWebhook(
   event: PaymentWebhookEvent,
 ): Promise<PaymentWebhookOutcome> {
   const context = event.context ?? fallbackContext(event.paymentId);
+  if (!PAYMENT_ID_RE.test(event.paymentId)) {
+    return "ignored_stale";
+  }
+
   const payment = await getPaymentStatusById(event.paymentId, context);
   if (!payment.externalReference) return "external_reference_missing";
+  if (!ORDER_ID_RE.test(payment.externalReference)) return "order_not_found";
 
   const adminDb = getAdminDb();
   const orderId = payment.externalReference;
@@ -58,10 +67,31 @@ export async function processPaymentWebhook(
     if (!orderSnapshot.exists) return { outcome: "order_not_found" as const };
 
     const order = orderSnapshot.data()!;
-    const attemptRef = order.paymentAttemptId
-      ? adminDb.collection("paymentAttempts").doc(order.paymentAttemptId)
-      : null;
-    const attemptSnapshot = attemptRef ? await transaction.get(attemptRef) : null;
+    // Localiza a tentativa correspondente ao paymentId recebido para não
+    // sobrescrever ou expirar uma tentativa mais nova (v2) com evento da v1.
+    const byPaymentQuery = adminDb
+      .collection("paymentAttempts")
+      .where("paymentId", "==", event.paymentId)
+      .limit(1);
+    const byPaymentSnap = await transaction.get(byPaymentQuery);
+    let attemptRef: FirebaseFirestore.DocumentReference | null = null;
+    let attemptSnapshot: FirebaseFirestore.DocumentSnapshot | null = null;
+
+    if (!byPaymentSnap.empty) {
+      const matched = byPaymentSnap.docs[0];
+      if (matched.data()?.orderId === orderId) {
+        attemptRef = matched.ref;
+        attemptSnapshot = matched;
+      }
+    } else if (order.paymentAttemptId) {
+      const fallbackRef = adminDb.collection("paymentAttempts").doc(order.paymentAttemptId);
+      const fallbackSnap = await transaction.get(fallbackRef);
+      const fallbackPaymentId = fallbackSnap.data()?.paymentId;
+      if (!fallbackPaymentId || fallbackPaymentId === event.paymentId) {
+        attemptRef = fallbackRef;
+        attemptSnapshot = fallbackSnap;
+      }
+    }
 
     const decision = decidePaymentWebhook({
       payment: {
@@ -70,6 +100,7 @@ export async function processPaymentWebhook(
         statusDetail: payment.statusDetail,
         paymentMethodId: payment.paymentMethodId,
         transactionAmount: payment.transactionAmount,
+        currencyId: payment.currencyId,
         dateApproved: payment.dateApproved,
       },
       order: {
@@ -96,6 +127,20 @@ export async function processPaymentWebhook(
       createdAt: now,
     };
 
+    if (decision.outcome === "currency_mismatch") {
+      transaction.set(eventRef, {
+        ...eventBase,
+        event: "currency_mismatch",
+        expectedCurrency: decision.expectedCurrency,
+        receivedCurrency: decision.receivedCurrency,
+      });
+      return {
+        outcome: "currency_mismatch" as const,
+        expectedCurrency: decision.expectedCurrency,
+        receivedCurrency: decision.receivedCurrency,
+      };
+    }
+
     if (decision.outcome === "amount_mismatch") {
       transaction.set(eventRef, {
         ...eventBase,
@@ -111,6 +156,9 @@ export async function processPaymentWebhook(
     }
 
     if (decision.outcome === "ignored_stale") {
+      if (decision.staleAttemptUpdate && attemptRef && attemptSnapshot?.exists) {
+        transaction.update(attemptRef, toUpdateData(decision.staleAttemptUpdate));
+      }
       transaction.set(eventRef, {
         ...eventBase,
         event: "stale_notification_ignored",
@@ -129,7 +177,7 @@ export async function processPaymentWebhook(
     }
     transaction.set(eventRef, {
       ...eventBase,
-      event: "payment_status_changed",
+      event: decision.duplicatePayment ? "duplicate_payment_received" : "payment_status_changed",
       statusBefore: decision.transition.previousStatus,
       statusAfter: decision.transition.accepted
         ? decision.transition.nextStatus
@@ -142,6 +190,7 @@ export async function processPaymentWebhook(
       outcome: "updated" as const,
       transition: decision.transition,
       requiresOperationsAlert: decision.requiresOperationsAlert,
+      duplicatePayment: Boolean(decision.duplicatePayment),
     };
   });
 
@@ -159,6 +208,7 @@ export async function processPaymentWebhook(
       orderId,
       providerStatus: payment.status,
       fulfillmentAction: result.transition.fulfillmentAction,
+      duplicatePayment: result.duplicatePayment,
     });
   }
 

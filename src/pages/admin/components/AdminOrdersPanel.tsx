@@ -76,6 +76,7 @@ interface AdminOrdersPanelProps {
   searchTerm: string;
   onSelectOrder: (order: Order) => void;
   onCancelOrder: (order: Order) => void;
+  onCancelOrders?: (orders: Order[]) => void;
   onDeleteOrder: (order: Order) => void;
   onDeleteOrders: (orders: Order[]) => void;
   onUpdateStatus: (orderId: string, newStatus: string) => void;
@@ -93,6 +94,7 @@ const AdminOrdersPanel: FC<AdminOrdersPanelProps> = memo(
     searchTerm,
     onSelectOrder,
     onCancelOrder,
+    onCancelOrders,
     onDeleteOrder,
     onDeleteOrders,
     onUpdateStatus,
@@ -314,10 +316,12 @@ const AdminOrdersPanel: FC<AdminOrdersPanelProps> = memo(
                 </button>
                 <button
                   onClick={() => {
-                    selectedIds.forEach((id) => {
-                      const o = orders.find((x) => x.id === id);
-                      if (o) onCancelOrder(o);
-                    });
+                    const selected = orders.filter((order) => selectedIds.has(order.id));
+                    if (onCancelOrders) {
+                      onCancelOrders(selected);
+                    } else if (selected[0]) {
+                      onCancelOrder(selected[0]);
+                    }
                     setSelectedIds(new Set());
                   }}
                   className="px-4 py-1.5 rounded-xl bg-red-500/20 hover:bg-red-500 text-red-400 hover:text-white text-[10px] font-black uppercase tracking-widest transition-all border border-red-500/30"

@@ -116,4 +116,33 @@ describe("computeOrderTotal", () => {
   it("recusa carrinho vazio", () => {
     expect(computeOrderTotal([], products, materials).ok).toBe(false);
   });
+
+  it("consolida linhas repetidas do mesmo produto respeitando o teto de 99", () => {
+    const r = computeOrderTotal(
+      [
+        { type: "PRODUCT", productId: "p1", quantity: 60 },
+        { type: "PRODUCT", productId: "p1", quantity: 55 },
+      ],
+      products,
+      materials,
+    );
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.lines).toHaveLength(1);
+      expect(r.lines[0].quantity).toBe(99);
+      expect(r.total).toBe(9900);
+    }
+  });
+
+  it("preserva productionMaterial SILK vindo do cadastro interno", () => {
+    const withSilk = new Map<string, ProductRecord>([
+      ["ps", { basePrice: 80, active: true, name: "Peça Silk", productionMaterial: "SILK" }],
+    ]);
+    const r = computeOrderTotal(
+      [{ type: "PRODUCT", productId: "ps", quantity: 1 }],
+      withSilk,
+      materials,
+    );
+    expect(r.ok && r.lines[0].productionMaterial).toBe("SILK");
+  });
 });

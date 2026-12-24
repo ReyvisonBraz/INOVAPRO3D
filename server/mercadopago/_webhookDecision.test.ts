@@ -151,4 +151,49 @@ describe("decidePaymentWebhook", () => {
     expect(decision.transition.reason).toBe("INITIAL");
     expect(decision.orderUpdate.paymentStatus).toBe("APPROVED");
   });
+
+  it("recusa pagamento em moeda diferente de BRL", () => {
+    const decision = decide({ payment: { currencyId: "USD" } });
+    expect(decision).toEqual({
+      outcome: "currency_mismatch",
+      expectedCurrency: "BRL",
+      receivedCurrency: "USD",
+    });
+  });
+
+  it("sinaliza alerta em pagamento duplicado sem sobrescrever o paymentId aprovado", () => {
+    const decision = decide({
+      payment: { paymentId: "PAY-2", providerStatus: "approved" },
+      order: {
+        paymentStatus: "APPROVED",
+        status: "PAID",
+        paymentId: "PAY-1",
+        paymentProviderStatus: "approved",
+      },
+    });
+    expect(decision.outcome).toBe("updated");
+    if (decision.outcome !== "updated") return;
+    expect(decision.duplicatePayment).toBe(true);
+    expect(decision.requiresOperationsAlert).toBe(true);
+    expect(decision.orderUpdate.paymentId).toBeUndefined();
+    expect(decision.attemptUpdate.status).toBe("APPROVED");
+  });
+
+  it("ignora expiração da tentativa v1 sem expirar o pedido que já aponta para v2", () => {
+    const decision = decide({
+      payment: { paymentId: "PAY-1", providerStatus: "expired" },
+      order: {
+        paymentStatus: "PENDING",
+        status: "PENDING_PAYMENT",
+        paymentId: "PAY-2",
+        paymentProviderStatus: "pending",
+      },
+    });
+    expect(decision.outcome).toBe("ignored_stale");
+    if (decision.outcome !== "ignored_stale") return;
+    expect(decision.staleAttemptUpdate).toMatchObject({
+      status: "EXPIRED",
+      paymentProviderStatus: "expired",
+    });
+  });
 });

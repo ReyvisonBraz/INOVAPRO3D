@@ -17,7 +17,7 @@ import {
   type RulesTestEnvironment,
 } from "@firebase/rules-unit-testing";
 import { doc, setDoc, setLogLevel } from "firebase/firestore";
-import { getBytes, listAll, ref, uploadBytes } from "firebase/storage";
+import { deleteObject, getBytes, listAll, ref, uploadBytes } from "firebase/storage";
 import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
 
 const ADMIN_UID = "admin-1";
@@ -139,6 +139,20 @@ describe("vitrine — segue pública", () => {
 
   it("permite enumeração ao admin", async () => {
     await assertSucceeds(listAll(ref(asUser(ADMIN_UID), "products")));
+  });
+
+  it("permite exclusão ao admin e nega a não-admin", async () => {
+    await assertFails(deleteObject(ref(asUser(USER_UID), VITRINE_PATH)));
+    await assertSucceeds(deleteObject(ref(asUser(ADMIN_UID), VITRINE_PATH)));
+  });
+
+  it("rejeita upload de SVG mesmo pelo admin", async () => {
+    const svg = new Uint8Array([0x3c, 0x73, 0x76, 0x67, 0x3e]);
+    await assertFails(
+      uploadBytes(ref(asUser(ADMIN_UID), "products/vetor.svg"), svg, {
+        contentType: "image/svg+xml",
+      }),
+    );
   });
 });
 

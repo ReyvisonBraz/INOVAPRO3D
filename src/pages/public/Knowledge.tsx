@@ -2,7 +2,6 @@ import React, { useState, useMemo } from "react";
 import { PageSEO } from "../../components/seo/PageSEO";
 import { motion, AnimatePresence } from "framer-motion";
 import { Link } from "react-router-dom";
-import { limit } from "firebase/firestore";
 import { useFirestoreCollection } from "../../hooks/useFirestoreCollection";
 import { Button } from "../../components/ui/Button";
 import {
@@ -229,7 +228,7 @@ function MaterialCard({
 export default function HowItWorks() {
   const [search, setSearch] = useState("");
   const { data: exampleProducts } = useFirestoreCollection<Product>("products", {
-    constraints: [limit(8)],
+    constraints: (fs) => [fs.where("active", "==", true), fs.limit(8)],
     transform: (items) => items.filter((p) => p.images?.[0]).slice(0, 6),
     silent: true,
   });

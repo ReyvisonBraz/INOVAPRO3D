@@ -1,7 +1,7 @@
 import { Helmet } from "react-helmet-async";
 
 const SITE_NAME = "INOVAPRO3D";
-const BASE_URL = "https://inovapro3d.com.br";
+const BASE_URL = "https://www.inovapro3d.com.br";
 const DEFAULT_IMAGE = `${BASE_URL}/og-image.jpg`;
 
 interface Props {

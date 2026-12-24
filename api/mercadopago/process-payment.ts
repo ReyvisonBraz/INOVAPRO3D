@@ -72,12 +72,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const orderId = body.orderId;
   const paymentMethod = body.paymentMethod || "pix";
 
-  if (!orderId || paymentMethod !== "pix") {
+  if (!orderId || !/^[a-zA-Z0-9_-]{1,128}$/.test(orderId) || paymentMethod !== "pix") {
     sendApiError(
       res,
       context,
       new AppError("INVALID_REQUEST", {
-        technicalMessage: "orderId ausente ou paymentMethod diferente de pix",
+        technicalMessage: "orderId inválido/ausente ou paymentMethod diferente de pix",
       }),
     );
     return;

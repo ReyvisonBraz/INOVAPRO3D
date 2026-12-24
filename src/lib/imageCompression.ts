@@ -11,6 +11,26 @@
 
 export const WEBP_MAX_DIMENSION = 1200;
 export const WEBP_QUALITY = 0.85;
+export const PUBLIC_ASSET_CACHE_CONTROL = "public, max-age=31536000, immutable";
+export const PRIVATE_ASSET_CACHE_CONTROL = "private, max-age=31536000, immutable";
+
+const ALLOWED_RASTER_TYPES = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+  "image/avif",
+  "image/gif",
+]);
+
+/** Permite apenas imagens raster (rejeita SVG e outros formatos ativos). */
+export function isAllowedRasterImageFile(file: Pick<File, "type" | "name">): boolean {
+  const mime = (file.type || "").toLowerCase();
+  if (mime === "image/svg+xml" || /\.svgz?$/i.test(file.name)) return false;
+  if (ALLOWED_RASTER_TYPES.has(mime)) return true;
+  if (!mime) return /\.(jpe?g|png|webp|avif|gif)$/i.test(file.name);
+  return false;
+}
 
 export function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {

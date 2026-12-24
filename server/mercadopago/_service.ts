@@ -10,9 +10,13 @@ import {
   type PaymentAttemptDecision,
   type StoredPaymentAttempt,
 } from "../../shared/payments/pixAttempt.js";
+import { resolvePaymentTransition } from "../../shared/payments/paymentStateMachine.js";
+import type { PaymentStatus } from "../../shared/payments/contracts.js";
 import type { RequestContext } from "../_observability/context.js";
 import { createPayment, getPaymentStatus, MercadoPagoApiError } from "./_client.js";
 import { mapMercadoPagoStatus, mapMercadoPagoPaymentMethod } from "./_types.js";
+
+const ORDER_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
 
 // Interface para criação de pagamento
 export interface CreatePaymentRequest {
@@ -66,6 +70,14 @@ function fail(errorCode: ErrorCode, error: string): AttemptReservation {
 // Processar pagamento
 export async function processPayment(request: CreatePaymentRequest): Promise<CreatePaymentResult> {
   const { orderId, paymentMethod, userId, verifiedPayerEmail } = request;
+
+  if (!ORDER_ID_RE.test(orderId)) {
+    return {
+      success: false,
+      errorCode: "INVALID_REQUEST",
+      error: "orderId inválido",
+    };
+  }
 
   // Verificar se Admin SDK está configurado
   const adminDb = getAdminDb();
@@ -215,49 +227,75 @@ export async function processPayment(request: CreatePaymentRequest): Promise<Cre
     );
     // O provedor confirma o vencimento; se ele omitir, vale o que enviamos.
     const expiresAt = result.expiresAt ? new Date(result.expiresAt) : decision.expiresAt;
+    const attemptRef = adminDb.collection("paymentAttempts").doc(decision.attemptId);
 
-    const batch = adminDb.batch();
-    batch.set(
-      adminDb.collection("paymentAttempts").doc(decision.attemptId),
-      omitUndefined({
-        id: decision.attemptId,
-        orderId,
-        attemptNumber: decision.attemptNumber,
-        paymentId: result.paymentId,
-        paymentProvider: "mercadopago",
-        paymentProviderStatus: result.status,
-        paymentStatusDetail: result.statusDetail,
-        paymentMethod: mappedPaymentMethod,
-        idempotencyKey: decision.idempotencyKey,
-        status: paymentStatus,
-        amount,
-        currency: "BRL",
-        createdAt: now,
-        updatedAt: now,
-        qrCodeBase64: result.qrCodeBase64,
-        qrCodeUrl: result.qrCodeUrl,
-        pixCode: result.pixCode,
-        expiresAt,
-      }),
-      { merge: true },
-    );
-    batch.update(
-      orderRef,
-      omitUndefined({
-        paymentStatus,
-        paymentProvider: "mercadopago",
-        paymentProviderStatus: result.status,
-        paymentProviderStatusDetail: result.statusDetail,
-        paymentId: result.paymentId,
-        paymentMethod: mappedPaymentMethod,
-        paymentAttemptId: decision.attemptId,
-        paymentAttemptNumber: decision.attemptNumber,
-        idempotencyKey: decision.idempotencyKey,
-        paymentExpiresAt: expiresAt,
-        paymentUpdatedAt: now,
-      }),
-    );
-    await batch.commit();
+    // Persiste em transação para nunca sobrescrever um `APPROVED` já gravado
+    // por um webhook que chegou antes do retorno desta chamada HTTP.
+    await adminDb.runTransaction(async (transaction) => {
+      const [liveOrderSnap, liveAttemptSnap] = await Promise.all([
+        transaction.get(orderRef),
+        transaction.get(attemptRef),
+      ]);
+      const liveAttemptStatus = (liveAttemptSnap.data()?.status as PaymentStatus) ?? "NOT_STARTED";
+      const attemptTransition = resolvePaymentTransition(liveAttemptStatus, paymentStatus);
+
+      transaction.set(
+        attemptRef,
+        omitUndefined({
+          id: decision.attemptId,
+          orderId,
+          attemptNumber: decision.attemptNumber,
+          paymentId: result.paymentId,
+          paymentProvider: "mercadopago",
+          paymentProviderStatus: attemptTransition.accepted
+            ? result.status
+            : liveAttemptSnap.data()?.paymentProviderStatus,
+          paymentStatusDetail: attemptTransition.accepted
+            ? result.statusDetail
+            : liveAttemptSnap.data()?.paymentStatusDetail,
+          paymentMethod: mappedPaymentMethod,
+          idempotencyKey: decision.idempotencyKey,
+          status: attemptTransition.accepted ? paymentStatus : liveAttemptStatus,
+          amount,
+          currency: "BRL",
+          createdAt: now,
+          updatedAt: new Date(),
+          qrCodeBase64: result.qrCodeBase64,
+          qrCodeUrl: result.qrCodeUrl,
+          pixCode: result.pixCode,
+          expiresAt,
+        }),
+        { merge: true },
+      );
+
+      if (liveOrderSnap.exists) {
+        const liveOrder = liveOrderSnap.data()!;
+        const liveOrderStatus = (liveOrder.paymentStatus as PaymentStatus) ?? "NOT_STARTED";
+        const orderTransition = resolvePaymentTransition(liveOrderStatus, paymentStatus);
+        if (orderTransition.accepted || liveOrder.paymentAttemptId === decision.attemptId) {
+          transaction.update(
+            orderRef,
+            omitUndefined({
+              ...(orderTransition.accepted
+                ? {
+                    paymentStatus,
+                    paymentProviderStatus: result.status,
+                    paymentProviderStatusDetail: result.statusDetail,
+                    paymentId: result.paymentId,
+                    paymentMethod: mappedPaymentMethod,
+                  }
+                : {}),
+              paymentProvider: "mercadopago",
+              paymentAttemptId: decision.attemptId,
+              paymentAttemptNumber: decision.attemptNumber,
+              idempotencyKey: decision.idempotencyKey,
+              paymentExpiresAt: expiresAt,
+              paymentUpdatedAt: new Date(),
+            }),
+          );
+        }
+      }
+    });
 
     return {
       success: true,
@@ -272,6 +310,44 @@ export async function processPayment(request: CreatePaymentRequest): Promise<Cre
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Erro ao processar pagamento";
+    const isPermanentClientError =
+      error instanceof MercadoPagoApiError &&
+      error.status >= 400 &&
+      error.status < 500 &&
+      error.status !== 429;
+    if (isPermanentClientError) {
+      // Libera o pedido de `PROCESSING` em erro 4xx não-retentável para não
+      // travar o cliente por 30 minutos reutilizando uma tentativa inválida.
+      const attemptRef = adminDb.collection("paymentAttempts").doc(decision.attemptId);
+      const failedAt = new Date();
+      try {
+        await adminDb.runTransaction(async (transaction) => {
+          const liveOrderSnap = await transaction.get(orderRef);
+          transaction.set(
+            attemptRef,
+            {
+              status: "REJECTED",
+              lastError: message.slice(0, 300),
+              updatedAt: failedAt,
+            },
+            { merge: true },
+          );
+          const liveOrder = liveOrderSnap.data();
+          if (
+            liveOrder &&
+            liveOrder.paymentAttemptId === decision.attemptId &&
+            liveOrder.paymentStatus === "PROCESSING"
+          ) {
+            transaction.update(orderRef, {
+              paymentStatus: "REJECTED",
+              paymentUpdatedAt: failedAt,
+            });
+          }
+        });
+      } catch {
+        /* mantém resposta de erro original */
+      }
+    }
     const errorCode: ErrorCode =
       error instanceof MercadoPagoApiError ? "PAYMENT_PROVIDER_ERROR" : "PAYMENT_PROCESSING_FAILED";
     return {

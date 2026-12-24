@@ -103,12 +103,14 @@ export async function checkRateLimit(
     return await db.runTransaction(async (tx) => {
       const snapshot = await tx.get(ref);
       const decision = decideRateLimit(toBucket(snapshot.data()), now, maxPerMinute);
-      tx.set(ref, {
-        count: decision.nextBucket.count,
-        resetAt: decision.nextBucket.resetAt,
-        bucket,
-        updatedAt: now,
-      });
+      if (decision.allowed) {
+        tx.set(ref, {
+          count: decision.nextBucket.count,
+          resetAt: decision.nextBucket.resetAt,
+          bucket,
+          updatedAt: now,
+        });
+      }
       return { allowed: decision.allowed, retryAfterSeconds: decision.retryAfterSeconds };
     });
   } catch (error) {
