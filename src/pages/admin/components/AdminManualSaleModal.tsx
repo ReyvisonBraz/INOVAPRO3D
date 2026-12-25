@@ -6,7 +6,15 @@ import { auth, db } from "../../../services/firebase";
 import { Button } from "../../../components/ui/Button";
 import { NumberField } from "../../../components/ui/NumberField";
 import { buildQuotePayload } from "../../../lib/quotes";
-import type { Customer, Material, MaterialUsage, OrderItem, Product } from "../../../types/domain";
+import { InsufficientInventoryError, transitionOrderStatus } from "../../../services/inventory";
+import type {
+  Customer,
+  Material,
+  MaterialUsage,
+  Order,
+  OrderItem,
+  Product,
+} from "../../../types/domain";
 
 interface Props {
   initialMode: "order" | "quote";
@@ -40,6 +48,8 @@ export function AdminManualSaleModal({
   const [customerNotes, setCustomerNotes] = useState("");
   const [internalNotes, setInternalNotes] = useState("");
   const [validUntil, setValidUntil] = useState("");
+  const [initialPaymentMode, setInitialPaymentMode] = useState<"PENDING" | "PAID">("PENDING");
+  const [releaseToQueue, setReleaseToQueue] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const customer = customers.find((entry) => entry.id === customerId);
@@ -120,11 +130,51 @@ export function AdminManualSaleModal({
         updatedAt: serverTimestamp(),
       };
       if (mode === "order") {
-        await addDoc(collection(db, "orders"), {
+        const isPaid = initialPaymentMode === "PAID";
+        const orderData = {
           ...common,
-          status: "PENDING_PAYMENT",
+          status: "PENDING_PAYMENT" as const,
           paymentMethod: "manual",
-        });
+          paymentProvider: "manual",
+          paymentStatus: isPaid ? ("APPROVED" as const) : ("NOT_STARTED" as const),
+          paidAmount: isPaid ? total : 0,
+          ...(isPaid ? { paidAt: serverTimestamp() } : {}),
+        };
+        const ref = await addDoc(collection(db, "orders"), orderData);
+        if (releaseToQueue) {
+          try {
+            await transitionOrderStatus(
+              {
+                ...orderData,
+                id: ref.id,
+                createdAt: undefined,
+                updatedAt: undefined,
+                paidAt: undefined,
+              } as Order,
+              "QUEUE",
+            );
+            toast.success(
+              isPaid
+                ? "Pedido manual criado, pago e liberado para a fila!"
+                : "Pedido manual criado na fila com pagamento A receber.",
+            );
+          } catch (err) {
+            if (err instanceof InsufficientInventoryError) {
+              toast.warning(
+                "Pedido criado em Aguard. liberação (filamento insuficiente para entrar na fila).",
+                { description: err.shortages.join("; ") },
+              );
+            } else {
+              toast.warning("Pedido criado, mas não foi possível liberar para a fila agora.");
+            }
+          }
+        } else {
+          toast.success(
+            isPaid
+              ? "Pedido manual criado como Pago (aguardando liberação)."
+              : "Pedido manual criado (A receber / Aguard. liberação).",
+          );
+        }
       } else {
         const first = items[0];
         const quotePayload = buildQuotePayload({
@@ -154,8 +204,8 @@ export function AdminManualSaleModal({
           source: "manual",
           infill: first.infill ?? 20,
         });
+        toast.success("Orcamento manual criado.");
       }
-      toast.success(mode === "order" ? "Pedido manual criado." : "Orcamento manual criado.");
       await onSaved();
       onClose();
     } catch (error) {
@@ -222,6 +272,37 @@ export function AdminManualSaleModal({
               />
             )}
           </div>
+
+          {mode === "order" && (
+            <div className="grid gap-3 rounded-xl border border-white/[0.07] bg-white/[0.018] p-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-semibold uppercase tracking-wide text-white/55">
+                  Situação financeira inicial
+                </label>
+                <select
+                  value={initialPaymentMode}
+                  onChange={(e) => setInitialPaymentMode(e.target.value as "PENDING" | "PAID")}
+                  className={fieldClass}
+                >
+                  <option value="PENDING">A receber (padrão)</option>
+                  <option value="PAID">Pago integralmente</option>
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-semibold uppercase tracking-wide text-white/55">
+                  Etapa inicial de produção
+                </label>
+                <select
+                  value={releaseToQueue ? "QUEUE" : "PENDING_PAYMENT"}
+                  onChange={(e) => setReleaseToQueue(e.target.value === "QUEUE")}
+                  className={fieldClass}
+                >
+                  <option value="PENDING_PAYMENT">Aguardando liberação</option>
+                  <option value="QUEUE">Liberar direto para fila (reserva estoque)</option>
+                </select>
+              </div>
+            </div>
+          )}
 
           <div className="rounded-xl border border-white/[0.07] bg-white/[0.018] p-4">
             <div className="mb-3">

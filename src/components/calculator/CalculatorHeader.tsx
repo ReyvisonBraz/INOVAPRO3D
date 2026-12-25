@@ -67,8 +67,8 @@ export function CalculatorHeader({
 
         <div
           role="tablist"
-          aria-label="Modo de cálculo"
-          className="inline-flex rounded-2xl border border-white/[0.08] bg-white/[0.03] p-1 backdrop-blur"
+          aria-label="Versão da calculadora"
+          className="grid w-full grid-cols-1 gap-2 rounded-2xl border border-white/[0.08] bg-white/[0.03] p-1.5 backdrop-blur sm:w-auto sm:grid-cols-2"
         >
           <button
             type="button"
@@ -76,13 +76,18 @@ export function CalculatorHeader({
             aria-selected={mode === "QUICK"}
             onClick={() => onModeChange("QUICK")}
             className={cn(
-              "rounded-xl px-4 py-2 text-[11px] font-black uppercase tracking-[0.14em] transition",
+              "min-h-11 rounded-xl border px-4 py-2 text-left transition",
               mode === "QUICK"
-                ? "bg-cyan-500/25 text-cyan-200 shadow-[0_0_0_1px_rgba(103,232,249,0.3)]"
-                : "text-white/40 hover:text-white/70",
+                ? "border-cyan-400/40 bg-cyan-500/20 text-white shadow-[0_0_0_1px_rgba(103,232,249,0.2)]"
+                : "border-transparent text-white/60 hover:bg-white/[0.04] hover:text-white",
             )}
           >
-            Rápido
+            <span className="block text-xs font-black uppercase tracking-wide text-cyan-200">
+              Simples / Expressa
+            </span>
+            <span className="block text-[11px] font-medium text-white/65">
+              Filamento + desgaste + lucro
+            </span>
           </button>
           <button
             type="button"
@@ -90,13 +95,18 @@ export function CalculatorHeader({
             aria-selected={mode === "FULL"}
             onClick={() => onModeChange("FULL")}
             className={cn(
-              "rounded-xl px-4 py-2 text-[11px] font-black uppercase tracking-[0.14em] transition",
+              "min-h-11 rounded-xl border px-4 py-2 text-left transition",
               mode === "FULL"
-                ? "bg-cyan-500/25 text-cyan-200 shadow-[0_0_0_1px_rgba(103,232,249,0.3)]"
-                : "text-white/40 hover:text-white/70",
+                ? "border-blue-400/40 bg-blue-500/20 text-white shadow-[0_0_0_1px_rgba(96,165,250,0.2)]"
+                : "border-transparent text-white/60 hover:bg-white/[0.04] hover:text-white",
             )}
           >
-            Completo
+            <span className="block text-xs font-black uppercase tracking-wide text-blue-200">
+              Completa / Anti-Prejuízo
+            </span>
+            <span className="block text-[11px] font-medium text-white/65">
+              Multi-bandeja, AMS e cenários
+            </span>
           </button>
         </div>
 

@@ -34,11 +34,13 @@ import { CalculatorNotices } from "../../components/calculator/CalculatorNotices
 import { CalculatorProjectSetupSection } from "../../components/calculator/CalculatorProjectSetupSection";
 import { CalculatorPrinterSetupSection } from "../../components/calculator/CalculatorPrinterSetupSection";
 import { CalculatorSaveReviewSection } from "../../components/calculator/CalculatorSaveReviewSection";
+import { CalculatorSimpleExpressSection } from "../../components/calculator/CalculatorSimpleExpressSection";
 
 interface FilamentCalculatorProps {
   embedded?: boolean;
   initialQuote?: Quote | null;
   initialTemplate?: CalculatorTemplate | null;
+  initialCalcMode?: "QUICK" | "FULL";
   intent?: CalculatorIntent;
   onQuoteSaved?: (result: { id: string; created: boolean }) => void | Promise<void>;
 }
@@ -107,6 +109,7 @@ function FilamentCalculatorContent({
   embedded = false,
   initialQuote = null,
   initialTemplate = null,
+  initialCalcMode,
   intent = "NEW",
   onQuoteSaved,
 }: FilamentCalculatorProps) {
@@ -245,6 +248,7 @@ function FilamentCalculatorContent({
     initialQuote,
     initialTemplate,
     initialQuoteId: initialQuote?.id,
+    initialCalcMode,
     intent,
     onQuoteSaved,
   });
@@ -287,6 +291,7 @@ function FilamentCalculatorContent({
   const [isPrintingReport, setIsPrintingReport] = useState(false);
   const [imageSectionOpen, setImageSectionOpen] = useState(false);
   const [specSectionOpen, setSpecSectionOpen] = useState(false);
+  const [showQuickSimulator, setShowQuickSimulator] = useState(false);
   const printReport = (mode: "CLIENT" | "PRODUCTION") => {
     return printDocument(
       () => {
@@ -344,45 +349,64 @@ function FilamentCalculatorContent({
                 onArchive={archiveProjectTemplate}
                 onDelete={removeProjectTemplate}
               />
-              <CalculatorProjectSetupSection
-                project={project}
-                materials={inventoryMaterials}
-                pricingSettings={pricingSettings}
-                issues={projectIssues}
-                referencePricePerGram={referencePricePerGram}
-                formattedTime={formatHoursToHHMM(result.hours)}
-                weightGrams={result.weightGrams}
-                onSlicerApply={(plates, mode) => {
-                  setProject((previous) => ({
-                    ...previous,
-                    plates: mode === "REPLACE" ? plates : [...previous.plates, ...plates],
-                  }));
-                  if (projectIssues.length) setProjectIssues([]);
-                }}
-                onProjectChange={(next) => {
-                  setProject(next);
-                  if (projectIssues.length) setProjectIssues([]);
-                }}
-              />
-
-              <CalculatorPrinterSetupSection
-                printers={printers}
-                selectedPrinterId={selectedPrinterId || (selectedPrinter?.id ?? "")}
-                overrideCount={overrideCount}
-                quickMode={calcMode === "QUICK"}
-                kwhCost={kwhCost}
-                failureRatePct={failureRatePct}
-                retailMarkupLabel={markupLabel(retailMarkup)}
-                minPrice={minPrice}
-                onSelectPrinter={setSelectedPrinterId}
-                onResetOverrides={resetMachineOverrides}
-                onOpenFullMode={() => setCalcMode("FULL")}
-              />
-
-              {/* MODO COMPLETO — máquina, filamento, energia e mão de obra
-                  detalhados. O modo Rápido não perde nada: só deixa de mostrar. */}
-              {calcMode === "FULL" && (
+              {calcMode === "QUICK" ? (
+                <CalculatorSimpleExpressSection
+                  project={project}
+                  materials={inventoryMaterials}
+                  printers={printers}
+                  selectedPrinterId={selectedPrinterId || (selectedPrinter?.id ?? "")}
+                  referencePricePerGram={referencePricePerGram}
+                  result={result}
+                  markupMode={markupMode}
+                  retailMarkup={retailMarkup}
+                  retailDisplay={retailDisplay}
+                  issues={projectIssues}
+                  onProjectChange={(next) => {
+                    setProject(next);
+                    if (projectIssues.length) setProjectIssues([]);
+                  }}
+                  onSelectPrinter={setSelectedPrinterId}
+                  onMarkupModeChange={setMarkupMode}
+                  onRetailMarkupChange={handleRetailMarkup}
+                  onOpenFullMode={() => setCalcMode("FULL")}
+                />
+              ) : (
                 <>
+                  <CalculatorProjectSetupSection
+                    project={project}
+                    materials={inventoryMaterials}
+                    pricingSettings={pricingSettings}
+                    issues={projectIssues}
+                    referencePricePerGram={referencePricePerGram}
+                    formattedTime={formatHoursToHHMM(result.hours)}
+                    weightGrams={result.weightGrams}
+                    onSlicerApply={(plates, mode) => {
+                      setProject((previous) => ({
+                        ...previous,
+                        plates: mode === "REPLACE" ? plates : [...previous.plates, ...plates],
+                      }));
+                      if (projectIssues.length) setProjectIssues([]);
+                    }}
+                    onProjectChange={(next) => {
+                      setProject(next);
+                      if (projectIssues.length) setProjectIssues([]);
+                    }}
+                  />
+
+                  <CalculatorPrinterSetupSection
+                    printers={printers}
+                    selectedPrinterId={selectedPrinterId || (selectedPrinter?.id ?? "")}
+                    overrideCount={overrideCount}
+                    quickMode={false}
+                    kwhCost={kwhCost}
+                    failureRatePct={failureRatePct}
+                    retailMarkupLabel={markupLabel(retailMarkup)}
+                    minPrice={minPrice}
+                    onSelectPrinter={setSelectedPrinterId}
+                    onResetOverrides={resetMachineOverrides}
+                    onOpenFullMode={() => setCalcMode("FULL")}
+                  />
+
                   {/* MÁQUINA & DEPRECIAÇÃO — recolhida */}
                   <CalculatorMachineConfigSection
                     machine={machine}
@@ -454,7 +478,7 @@ function FilamentCalculatorContent({
               )}
             </div>
 
-            <aside className="bg-white/[0.03] border border-white/[0.08] rounded-[28px] p-5 shadow-[0_24px_90px_rgba(0,0,0,0.35)] lg:p-6 xl:sticky xl:top-24">
+            <aside className="rounded-[28px] border border-white/[0.08] bg-[#0f131d] p-5 shadow-[0_24px_90px_rgba(0,0,0,0.35)] lg:p-6">
               <CalculatorCostSummary result={result} laborTotal={laborTotal} />
 
               <CalculatorPricingSummary
@@ -548,7 +572,7 @@ function FilamentCalculatorContent({
               />
             </aside>
           </div>
-          {calcMode === "FULL" && (
+          {calcMode === "FULL" ? (
             <div className="mt-6">
               <ScenarioSimulator
                 base={result}
@@ -557,6 +581,28 @@ function FilamentCalculatorContent({
                 targetProfitPerMachineHour={targetProfitPerMachineHour}
                 inventory={inventoryForecast}
               />
+            </div>
+          ) : (
+            <div className="mt-6 space-y-4">
+              <button
+                type="button"
+                aria-expanded={showQuickSimulator}
+                onClick={() => setShowQuickSimulator((current) => !current)}
+                className="flex min-h-11 w-full items-center justify-center rounded-2xl border border-white/12 bg-[#0f131d] px-4 text-xs font-bold uppercase tracking-wider text-white/80 transition hover:border-cyan-400/40 hover:text-white"
+              >
+                {showQuickSimulator
+                  ? "Ocultar simulador de descontos, falhas e estoque"
+                  : "Simular descontos, falhas e estoque"}
+              </button>
+              {showQuickSimulator && (
+                <ScenarioSimulator
+                  base={result}
+                  doubleLot={doubleLotResult}
+                  tier={priceTier}
+                  targetProfitPerMachineHour={targetProfitPerMachineHour}
+                  inventory={inventoryForecast}
+                />
+              )}
             </div>
           )}
         </div>

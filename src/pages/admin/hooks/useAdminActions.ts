@@ -1,6 +1,8 @@
 import { Dispatch, SetStateAction, useCallback } from "react";
 import {
+  addDoc,
   collection,
+  deleteField,
   doc,
   getDoc,
   updateDoc,
@@ -393,8 +395,132 @@ export function useAdminActions({
     }
   }, []);
 
+  const recordOrderPayment = useCallback(
+    async (
+      order: Order,
+      input: {
+        mode: "FULL" | "PARTIAL" | "RESET";
+        amount?: number;
+        paymentTerms?: string;
+      },
+    ): Promise<boolean> => {
+      if (order.fulfillmentHold) {
+        toast.error("Pedido retido para revisão", {
+          description: "Resolva o estorno/chargeback antes de alterar o recebimento manualmente.",
+        });
+        return false;
+      }
+
+      const total = Math.max(0, Number((Number(order.total) || 0).toFixed(2)));
+      const normalizedTerms =
+        input.paymentTerms !== undefined ? input.paymentTerms.trim() : undefined;
+      let patch: Record<string, unknown> = {};
+      let localPatch: Partial<Order> = {};
+      let logDetails = "";
+
+      if (input.mode === "FULL") {
+        patch = {
+          paymentStatus: "APPROVED",
+          paidAmount: total,
+          paidAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+          ...(normalizedTerms !== undefined
+            ? { paymentTerms: normalizedTerms || deleteField() }
+            : {}),
+        };
+        localPatch = {
+          paymentStatus: "APPROVED",
+          paidAmount: total,
+          paidAt: { seconds: Math.floor(Date.now() / 1000) },
+          ...(normalizedTerms !== undefined ? { paymentTerms: normalizedTerms || undefined } : {}),
+        };
+        logDetails = `Pagamento integral confirmado no pedido #${order.id.slice(0, 8).toUpperCase()} (R$ ${total.toFixed(2)})`;
+      } else if (input.mode === "PARTIAL") {
+        const amount = Number((Number(input.amount) || 0).toFixed(2));
+        if (!Number.isFinite(amount) || amount <= 0 || amount >= total) {
+          toast.error("Informe um valor parcial maior que zero e menor que o total do pedido.");
+          return false;
+        }
+        patch = {
+          paymentStatus: "PENDING",
+          paidAmount: amount,
+          paidAt: deleteField(),
+          updatedAt: serverTimestamp(),
+          ...(normalizedTerms !== undefined
+            ? { paymentTerms: normalizedTerms || deleteField() }
+            : {}),
+        };
+        localPatch = {
+          paymentStatus: "PENDING",
+          paidAmount: amount,
+          paidAt: undefined,
+          ...(normalizedTerms !== undefined ? { paymentTerms: normalizedTerms || undefined } : {}),
+        };
+        logDetails = `Entrada parcial registrada no pedido #${order.id.slice(0, 8).toUpperCase()} (R$ ${amount.toFixed(2)} de R$ ${total.toFixed(2)})`;
+      } else {
+        if (
+          order.paymentProvider === "mercadopago" &&
+          order.paymentStatus === "APPROVED" &&
+          order.paymentId
+        ) {
+          toast.error("Pagamento confirmado pelo Mercado Pago", {
+            description: "Não é permitido reverter manualmente um recebimento conciliado via MP.",
+          });
+          return false;
+        }
+        patch = {
+          paymentStatus: "NOT_STARTED",
+          paidAmount: 0,
+          paidAt: deleteField(),
+          updatedAt: serverTimestamp(),
+          ...(normalizedTerms !== undefined
+            ? { paymentTerms: normalizedTerms || deleteField() }
+            : {}),
+        };
+        localPatch = {
+          paymentStatus: "NOT_STARTED",
+          paidAmount: 0,
+          paidAt: undefined,
+          ...(normalizedTerms !== undefined ? { paymentTerms: normalizedTerms || undefined } : {}),
+        };
+        logDetails = `Recebimento do pedido #${order.id.slice(0, 8).toUpperCase()} redefinido para A receber`;
+      }
+
+      try {
+        await updateDoc(doc(db, "orders", order.id), patch as UpdateData<DocumentData>);
+        await addDoc(collection(db, "logs"), {
+          action: "RECORD_ORDER_PAYMENT",
+          orderId: order.id,
+          mode: input.mode,
+          paidAmount: localPatch.paidAmount ?? 0,
+          details: logDetails,
+          adminId: auth.currentUser?.uid || null,
+          adminEmail: auth.currentUser?.email || null,
+          createdAt: serverTimestamp(),
+        });
+        if (selectedOrder?.id === order.id) {
+          setSelectedOrder((prev) => (prev ? { ...prev, ...localPatch } : null));
+        }
+        await fetchData();
+        toast.success(
+          input.mode === "FULL"
+            ? "Pagamento total confirmado!"
+            : input.mode === "PARTIAL"
+              ? "Entrada parcial registrada!"
+              : "Situação financeira definida como A receber.",
+        );
+        return true;
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, `orders/${order.id}`);
+        return false;
+      }
+    },
+    [fetchData, selectedOrder, setSelectedOrder],
+  );
+
   return {
     updateStatus,
+    recordOrderPayment,
     cancelOrders,
     deleteItem,
     deleteItems,

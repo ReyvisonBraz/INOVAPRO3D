@@ -7,6 +7,7 @@ export interface AdminCalculatorOpenRequest {
   mode: CalculatorIntent;
   quote?: Quote;
   template?: CalculatorTemplate;
+  calcMode?: "QUICK" | "FULL";
 }
 
 /** Entrada única para abrir a calculadora embutida, com ou sem orçamento. */

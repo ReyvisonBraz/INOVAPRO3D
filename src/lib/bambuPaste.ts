@@ -393,6 +393,8 @@ export interface ApplyPasteResult {
  * se substitui ou soma às existentes — quem chama informa `mode` e junta o
  * resultado ao `CalculatorProject` como preferir.
  */
+const TECHNICAL_MATERIAL_REGEX = /\b(abs|asa|tpu|pa\d*|nylon|pc|petg[- ]?cf|pla[- ]?cf|cf)\b/i;
+
 export function applyPasteToProject(
   parsed: ParsedSlicerPaste,
   ctx: ApplyPasteContext,
@@ -405,6 +407,15 @@ export function applyPasteToProject(
     warnings.push(
       `${unmatched.length} ${unmatched.length === 1 ? "filamento colado não bate" : "filamentos colados não batem"} com o estoque — entraram como manual, com preço de referência. Confira antes de salvar.`,
     );
+    const unmatchedTechnical = unmatched.filter((filament) =>
+      TECHNICAL_MATERIAL_REGEX.test(filament.label),
+    );
+    if (unmatchedTechnical.length) {
+      const names = unmatchedTechnical.map((item) => item.label).join(", ");
+      warnings.push(
+        `Material técnico detectado sem vínculo no estoque (${names}): o preço de referência PLA/PETG pode subestimar o custo real. Ajuste o R$/kg manualmente.`,
+      );
+    }
   }
 
   return {

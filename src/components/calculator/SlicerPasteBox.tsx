@@ -13,6 +13,7 @@ import { cn } from "../../lib/utils";
 import { formatHoursToHHMM } from "../../lib/pricing";
 import { applyPasteToProject, parseBambuPaste, type ApplyPasteContext } from "../../lib/bambuPaste";
 import type { CalculatorPlate } from "../../lib/calculatorProject";
+import { isAllowedRasterImageFile } from "../../lib/imageCompression";
 import { extractSlicerImage } from "../../services/slicerImage";
 
 interface SlicerPasteBoxProps {
@@ -38,6 +39,7 @@ export function SlicerPasteBox({
   const [imageWarnings, setImageWarnings] = useState<string[]>([]);
   const [imageError, setImageError] = useState("");
   const [expanded, setExpanded] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(
@@ -48,6 +50,12 @@ export function SlicerPasteBox({
   );
 
   const readImage = async (file: File) => {
+    if (!isAllowedRasterImageFile(file)) {
+      setImageError(
+        "Envie uma imagem raster válida (PNG, JPG ou WebP). Arquivos SVG não são aceitos.",
+      );
+      return;
+    }
     setExtracting(true);
     setImageError("");
     setImageWarnings([]);
@@ -100,7 +108,29 @@ export function SlicerPasteBox({
   };
 
   return (
-    <div className="overflow-hidden rounded-xl border border-white/10 bg-black/15">
+    <div
+      className={cn(
+        "overflow-hidden rounded-xl border transition-colors",
+        isDragging ? "border-cyan-400 bg-cyan-500/10" : "border-white/10 bg-black/15",
+      )}
+      onDragOver={(event) => {
+        event.preventDefault();
+        if (!isDragging) setIsDragging(true);
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setIsDragging(false);
+        }
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        setIsDragging(false);
+        setExpanded(true);
+        const droppedFile = event.dataTransfer.files?.[0];
+        if (!droppedFile) return;
+        void readImage(droppedFile);
+      }}
+    >
       <button
         type="button"
         onClick={() => setExpanded((current) => !current)}
@@ -115,12 +145,14 @@ export function SlicerPasteBox({
             <span className="block text-xs font-black uppercase tracking-[0.12em] text-white/80">
               Importar dados do fatiador
             </span>
-            <span className="mt-0.5 block truncate text-[11px] text-white/40">
-              Cole o resumo ou anexe uma foto do Bambu Studio
+            <span className="mt-0.5 block truncate text-[11px] text-white/50">
+              {isDragging
+                ? "Solte a imagem PNG, JPG ou WebP aqui"
+                : "Cole o resumo ou arraste uma foto do Bambu Studio"}
             </span>
           </span>
         </span>
-        <span className="flex shrink-0 items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-white/35">
+        <span className="flex shrink-0 items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-white/45">
           {text.trim() ? "Dados prontos" : "Opcional"}
           <ChevronDown className={`h-4 w-4 transition-transform ${expanded ? "rotate-180" : ""}`} />
         </span>
@@ -131,14 +163,15 @@ export function SlicerPasteBox({
           <label className="block">
             <span className="mb-2 flex items-center gap-1.5 text-[11px] font-black uppercase tracking-[0.12em] text-white/65">
               <ClipboardPaste className="h-3.5 w-3.5" />
-              Cole aqui o resumo do fatiamento
+              Cole aqui o resumo do fatiamento ou arraste um print
             </span>
             <textarea
               value={text}
               onChange={(event) => setText(event.target.value)}
               onPaste={(event) => {
-                const image = Array.from(event.clipboardData.files).find((file) =>
-                  file.type.startsWith("image/"),
+                const image = Array.from(event.clipboardData.files).find(
+                  (file) =>
+                    file.type.startsWith("image/") || file.name.toLowerCase().endsWith(".svg"),
                 );
                 if (!image) return;
                 event.preventDefault();
@@ -175,7 +208,7 @@ export function SlicerPasteBox({
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*"
+              accept="image/png,image/jpeg,image/webp"
               className="hidden"
               onChange={(event) => {
                 const file = event.target.files?.[0];

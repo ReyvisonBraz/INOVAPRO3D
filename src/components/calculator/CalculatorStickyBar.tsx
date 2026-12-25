@@ -91,7 +91,7 @@ export function CalculatorStickyBar({ result, tier, onReview }: CalculatorSticky
         </section>
       )}
 
-      <div className="fixed inset-x-0 bottom-0 z-[8999] border-t border-white/10 bg-[#0c111b]/95 px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-[0_-16px_50px_rgba(0,0,0,0.45)] backdrop-blur-xl xl:hidden print:hidden">
+      <div className="fixed inset-x-0 bottom-0 z-[8999] border-t border-white/10 bg-[#0c111b] px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-[0_-16px_50px_rgba(0,0,0,0.45)] xl:hidden print:hidden">
         <button
           type="button"
           onClick={() => setOpen(true)}

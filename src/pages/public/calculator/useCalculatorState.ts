@@ -73,6 +73,7 @@ import {
   splitCustomerName,
   uppercaseCustomerName,
 } from "../../../lib/customerIdentity";
+import { isAllowedRasterImageFile } from "../../../lib/imageCompression";
 
 type QuoteCustomer = {
   id: string;
@@ -89,6 +90,7 @@ export interface UseCalculatorStateOptions {
   initialQuote?: Quote | null;
   initialTemplate?: CalculatorTemplate | null;
   initialQuoteId?: string;
+  initialCalcMode?: "QUICK" | "FULL";
   intent?: CalculatorIntent;
   onQuoteSaved?: (result: { id: string; created: boolean }) => void | Promise<void>;
 }
@@ -234,6 +236,7 @@ export function useCalculatorState(options: UseCalculatorStateOptions = {}) {
     initialQuote = null,
     initialTemplate = null,
     initialQuoteId,
+    initialCalcMode,
     intent = "NEW",
     onQuoteSaved,
   } = options;
@@ -413,11 +416,28 @@ export function useCalculatorState(options: UseCalculatorStateOptions = {}) {
   const [showMaterialConfig, setShowMaterialConfig] = useState(false);
   const [showEnergyConfig, setShowEnergyConfig] = useState(false);
   const [showLaborConfig, setShowLaborConfig] = useState(false);
-  // Modo Rápido pede só o essencial; Completo é um superconjunto estrito —
-  // nenhum campo é perdido ao trocar de modo, só deixa de ser exibido.
+  // Modo Rápido (Simples/Expressa) foca em filamento + tempo + desgaste × lucro;
+  // Completo (Anti-Prejuízo) expõe bandejas, AMS, mão de obra e cenários.
   const [calcMode, setCalcMode] = useState<"QUICK" | "FULL">(
-    initialSnapshot?.mode ?? initialDraft?.calcMode ?? "QUICK",
+    initialCalcMode ?? initialSnapshot?.mode ?? initialDraft?.calcMode ?? "QUICK",
   );
+
+  useEffect(() => {
+    const handleModeRequest = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{
+          quote?: Quote;
+          template?: CalculatorTemplate;
+          calcMode?: "QUICK" | "FULL";
+        }>
+      ).detail;
+      if (detail?.calcMode && !detail.quote && !detail.template) {
+        setCalcMode(detail.calcMode);
+      }
+    };
+    window.addEventListener("inovapro3d:admin-calculator-open", handleModeRequest);
+    return () => window.removeEventListener("inovapro3d:admin-calculator-open", handleModeRequest);
+  }, []);
 
   // --- Save calc / orçamento ---
   const [savingCalc, setSavingCalc] = useState(false);
@@ -536,6 +556,7 @@ export function useCalculatorState(options: UseCalculatorStateOptions = {}) {
           setKwhCost(cfg.kwhCost);
           setStartupPower(cfg.startupPowerWatts);
           setStartupMinutes(cfg.startupMinutes);
+          setFailureRatePct(cfg.failureRatePct);
           setFailureImpactPct(cfg.failureImpactPct);
           setTargetProfitPerMachineHour(cfg.targetProfitPerMachineHour);
           setWholesaleMarkup(cfg.wholesaleMarkup);
@@ -1275,7 +1296,17 @@ export function useCalculatorState(options: UseCalculatorStateOptions = {}) {
     setDraftSavedAt(null);
     setProject({ name: "", outputQuantity: 1, plates: [createEmptyPlate(1)] });
     setProjectIssues([]);
-    setFailureRatePct(0);
+    setFailureRatePct(pricingSettings.failureRatePct);
+    setFailureImpactPct(pricingSettings.failureImpactPct);
+    setKwhCost(pricingSettings.kwhCost);
+    setStartupPower(pricingSettings.startupPowerWatts);
+    setStartupMinutes(pricingSettings.startupMinutes);
+    setTargetProfitPerMachineHour(pricingSettings.targetProfitPerMachineHour);
+    setWholesaleMarkup(pricingSettings.wholesaleMarkup);
+    setRetailMarkup(pricingSettings.retailMarkup);
+    setMinPrice(pricingSettings.minPrice);
+    setMarkupMode("mult");
+    selectMaterial("pla");
     setRequiresLabor(false);
     setLaborHours(0);
     setExtraSupplies(0);
@@ -1311,8 +1342,12 @@ export function useCalculatorState(options: UseCalculatorStateOptions = {}) {
   const hasCalculatorData =
     Boolean(quoteId) ||
     project.name.trim().length > 0 ||
+    project.outputQuantity !== 1 ||
     project.plates.some(
       (plate) => plate.filaments.length > 0 || plate.totalTime.trim().length > 0,
+    ) ||
+    Object.values(productSpec).some((val) =>
+      typeof val === "string" ? val.trim().length > 0 : Boolean(val),
     ) ||
     clientName.trim().length > 0 ||
     clientLastName.trim().length > 0 ||
@@ -1343,8 +1378,10 @@ export function useCalculatorState(options: UseCalculatorStateOptions = {}) {
 
   // --- Upload da imagem opcional do produto ---
   const handleUploadImage = async (file: File) => {
-    if (!file.type.startsWith("image/")) {
-      toast.error("Selecione um arquivo de imagem.", { position: "bottom-center" });
+    if (!isAllowedRasterImageFile(file)) {
+      toast.error("Selecione uma imagem PNG, JPG ou WebP válida (SVG não é aceito).", {
+        position: "bottom-center",
+      });
       return;
     }
     if (file.size > 8 * 1024 * 1024) {

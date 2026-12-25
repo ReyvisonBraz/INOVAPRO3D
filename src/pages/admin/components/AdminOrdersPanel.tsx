@@ -1,75 +1,56 @@
 import { OrderItemThumb } from "../../../components/ui/OrderItemThumb";
 import { memo, type FC, useState, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { toast } from "sonner";
 import { cn, toJsDate } from "../../../lib/utils";
+import { formatBRL } from "../../../lib/pricing";
 import {
-  Wallet,
-  CheckCircle2,
-  ListTodo,
-  Zap,
-  Layers,
-  Truck,
-  Shield,
+  derivePaymentSummary,
+  getNextProductionStage,
+  PRODUCTION_STAGE_COLORS,
+  PRODUCTION_STAGE_LABELS,
+} from "../../../lib/paymentState";
+import {
   ArrowRight,
-  XCircle,
-  Trash2,
-  Search,
+  CheckSquare,
   ChevronDown,
   ChevronUp,
-  CheckSquare,
-  Square,
   Columns,
-  Table,
-  SlidersHorizontal,
+  Copy,
+  Factory,
   Plus,
+  Search,
+  SlidersHorizontal,
+  Square,
+  Table,
+  Trash2,
+  XCircle,
 } from "lucide-react";
-import type { Order, OrderItem, OrderStatus, TrashEntry } from "../../../types/domain";
+import type { Order, OrderStatus, TrashEntry } from "../../../types/domain";
+import { PRODUCTION_STAGES } from "../adminConfig";
 import { AdminSectionHeader } from "./AdminPrimitives";
 import AdminModuleTrash from "./AdminModuleTrash";
 
-const KANBAN_STAGES = [
-  {
-    id: "PENDING_PAYMENT" as OrderStatus,
-    label: "AGUAR. PAGTO",
-    icon: Wallet,
-    color: "text-amber-400",
-  },
-  { id: "PAID" as OrderStatus, label: "PAGO", icon: CheckCircle2, color: "text-green-400" },
-  { id: "QUEUE" as OrderStatus, label: "FILA IMPRESSÃO", icon: ListTodo, color: "text-blue-400" },
-  { id: "PRINTING" as OrderStatus, label: "IMPRIMINDO", icon: Zap, color: "text-purple-400" },
-  { id: "FINISHING" as OrderStatus, label: "ACABAMENTO", icon: Layers, color: "text-cyan-400" },
-  { id: "SHIPPED" as OrderStatus, label: "ENVIADO", icon: Truck, color: "text-blue-500" },
-  { id: "COMPLETED" as OrderStatus, label: "FINALIZADO", icon: Shield, color: "text-green-500" },
-] as const;
-
-const STATUS_LABELS: Record<OrderStatus, string> = {
-  PENDING_PAYMENT: "Aguard. Pagamento",
-  PAID: "Pago",
-  QUEUE: "Fila Produção",
-  SLICING: "Fatiamento",
-  PRINTING: "Imprimindo",
-  FINISHING: "Acabamento",
-  READY: "Pronto",
-  SHIPPED: "Enviado",
-  COMPLETED: "Finalizado",
-  CANCELED: "Cancelado",
-};
-
-const STATUS_COLORS: Record<OrderStatus, string> = {
-  PENDING_PAYMENT: "bg-amber-500/10 text-amber-400 border-amber-500/20",
-  PAID: "bg-green-500/10 text-green-400 border-green-500/20",
-  QUEUE: "bg-blue-500/10 text-blue-400 border-blue-500/20",
-  SLICING: "bg-purple-500/10 text-purple-400 border-purple-500/20",
-  PRINTING: "bg-purple-500/10 text-purple-400 border-purple-500/20",
-  FINISHING: "bg-cyan-500/10 text-cyan-400 border-cyan-500/20",
-  READY: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
-  SHIPPED: "bg-blue-500/10 text-blue-400 border-blue-500/20",
-  COMPLETED: "bg-green-500/10 text-green-400 border-green-500/20",
-  CANCELED: "bg-red-500/10 text-red-400 border-red-500/20",
-};
-
 type SortField = "createdAt" | "total" | "userName" | "status";
 type SortDir = "asc" | "desc";
+type ViewMode = "table" | "kanban" | "shopfloor";
+
+function SortIcon({
+  field,
+  sortField,
+  sortDir,
+}: {
+  field: SortField;
+  sortField: SortField;
+  sortDir: SortDir;
+}) {
+  if (sortField !== field) return null;
+  return sortDir === "asc" ? (
+    <ChevronUp className="h-3.5 w-3.5" />
+  ) : (
+    <ChevronDown className="h-3.5 w-3.5" />
+  );
+}
 
 interface AdminOrdersPanelProps {
   orders: Order[];
@@ -86,6 +67,44 @@ interface AdminOrdersPanelProps {
   onRestoreTrash: (entry: TrashEntry) => void;
   onDeleteTrashPermanently: (entry: TrashEntry) => void;
   onEmptyTrash: () => void;
+}
+
+const FILTER_STATUSES: (OrderStatus | "ALL")[] = [
+  "ALL",
+  "PENDING_PAYMENT",
+  "QUEUE",
+  "SLICING",
+  "PRINTING",
+  "FINISHING",
+  "READY",
+  "SHIPPED",
+  "COMPLETED",
+  "CANCELED",
+];
+
+function primaryItemName(order: Order): string {
+  return order.items?.[0]?.name || order.items?.[0]?.fileName || "Pedido personalizado";
+}
+
+function CopyProtocolButton({ id }: { id: string }) {
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        void navigator.clipboard
+          ?.writeText(id)
+          .then(() => toast.success("Protocolo copiado!"))
+          .catch(() => toast.error("Não foi possível copiar."));
+      }}
+      className="inline-flex h-7 items-center gap-1 rounded-md border border-white/10 bg-white/[0.03] px-1.5 font-mono text-[11px] text-white/55 transition hover:border-blue-400/35 hover:text-white"
+      title={`Copiar protocolo ${id}`}
+      aria-label={`Copiar protocolo ${id.slice(0, 8)}`}
+    >
+      #{id.slice(0, 8)}
+      <Copy className="h-3 w-3" />
+    </button>
+  );
 }
 
 const AdminOrdersPanel: FC<AdminOrdersPanelProps> = memo(
@@ -105,7 +124,7 @@ const AdminOrdersPanel: FC<AdminOrdersPanelProps> = memo(
     onDeleteTrashPermanently,
     onEmptyTrash,
   }) => {
-    const [viewMode, setViewMode] = useState<"kanban" | "table">("table");
+    const [viewMode, setViewMode] = useState<ViewMode>("table");
     const [statusFilter, setStatusFilter] = useState<OrderStatus | "ALL">("ALL");
     const [sortField, setSortField] = useState<SortField>("createdAt");
     const [sortDir, setSortDir] = useState<SortDir>("desc");
@@ -114,32 +133,23 @@ const AdminOrdersPanel: FC<AdminOrdersPanelProps> = memo(
     const [dragOverStage, setDragOverStage] = useState<string | null>(null);
     const [showTrash, setShowTrash] = useState(false);
 
-    const filterStatuses: (OrderStatus | "ALL")[] = [
-      "ALL",
-      "PENDING_PAYMENT",
-      "PAID",
-      "QUEUE",
-      "PRINTING",
-      "FINISHING",
-      "SHIPPED",
-      "COMPLETED",
-      "CANCELED",
-    ];
-
     const filteredOrders = useMemo(() => {
       let result = [...orders];
 
       if (statusFilter !== "ALL") {
         result = result.filter((o) => o.status === statusFilter);
+      } else if (viewMode === "shopfloor") {
+        result = result.filter((o) => o.status !== "COMPLETED" && o.status !== "CANCELED");
       }
 
-      const term = (localSearch || searchTerm).toLowerCase();
+      const term = (localSearch || searchTerm).trim().toLowerCase();
       if (term) {
         result = result.filter(
           (o) =>
             o.id.toLowerCase().includes(term) ||
             (o.userName ?? "").toLowerCase().includes(term) ||
-            (o.userEmail ?? "").toLowerCase().includes(term),
+            (o.userEmail ?? "").toLowerCase().includes(term) ||
+            primaryItemName(o).toLowerCase().includes(term),
         );
       }
 
@@ -158,7 +168,15 @@ const AdminOrdersPanel: FC<AdminOrdersPanelProps> = memo(
       });
 
       return result;
-    }, [orders, statusFilter, localSearch, searchTerm, sortField, sortDir]);
+    }, [orders, statusFilter, viewMode, localSearch, searchTerm, sortField, sortDir]);
+
+    const visibleKanbanStages = useMemo(
+      () =>
+        PRODUCTION_STAGES.filter(
+          (stage) => stage.id !== "PAID" || orders.some((order) => order.status === "PAID"),
+        ),
+      [orders],
+    );
 
     const toggleSelectAll = () => {
       if (selectedIds.size === filteredOrders.length) {
@@ -184,15 +202,6 @@ const AdminOrdersPanel: FC<AdminOrdersPanelProps> = memo(
       }
     };
 
-    const SortIcon = ({ field }: { field: SortField }) => {
-      if (sortField !== field) return null;
-      return sortDir === "asc" ? (
-        <ChevronUp className="w-3 h-3" />
-      ) : (
-        <ChevronDown className="w-3 h-3" />
-      );
-    };
-
     const formatDate = (ts: unknown) => {
       const d = toJsDate(ts);
       if (!d) return "—";
@@ -207,43 +216,49 @@ const AdminOrdersPanel: FC<AdminOrdersPanelProps> = memo(
         className="space-y-4"
       >
         <AdminSectionHeader
-          eyebrow="Vendas"
+          eyebrow="Operação"
           title="Pedidos"
-          description={`${filteredOrders.length} pedido${filteredOrders.length !== 1 ? "s" : ""}${statusFilter !== "ALL" ? ` em ${STATUS_LABELS[statusFilter]}` : " no resultado atual"}.`}
+          description={`${filteredOrders.length} pedido${filteredOrders.length !== 1 ? "s" : ""}${statusFilter !== "ALL" ? ` em ${PRODUCTION_STAGE_LABELS[statusFilter]}` : viewMode === "shopfloor" ? " ativos no chão de fábrica" : " no resultado atual"}.`}
           actions={
             <>
-              <div className="flex rounded-lg border border-white/[0.08] bg-white/[0.025] p-0.5">
-                <button
-                  onClick={() => setViewMode("table")}
-                  className={`flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-medium transition ${
-                    viewMode === "table"
-                      ? "bg-white/[0.08] text-white shadow-sm"
-                      : "text-white/40 hover:text-white"
-                  }`}
-                >
-                  <Table className="w-3.5 h-3.5" /> Tabela
-                </button>
-                <button
-                  onClick={() => setViewMode("kanban")}
-                  className={`flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-medium transition ${
-                    viewMode === "kanban"
-                      ? "bg-white/[0.08] text-white shadow-sm"
-                      : "text-white/40 hover:text-white"
-                  }`}
-                >
-                  <Columns className="w-3.5 h-3.5" /> Kanban
-                </button>
+              <div className="flex rounded-xl border border-white/[0.08] bg-white/[0.03] p-0.5">
+                {(
+                  [
+                    { id: "table", label: "Tabela", icon: Table },
+                    { id: "kanban", label: "Kanban", icon: Columns },
+                    { id: "shopfloor", label: "Chão de Fábrica", icon: Factory },
+                  ] as const
+                ).map(({ id, label, icon: Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setViewMode(id)}
+                    className={`flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition ${
+                      viewMode === id
+                        ? "bg-white/[0.1] text-white shadow-sm"
+                        : "text-white/55 hover:text-white"
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">{label}</span>
+                  </button>
+                ))}
               </div>
               <button
                 type="button"
                 onClick={() => setShowTrash((current) => !current)}
-                className={`inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-[11px] font-semibold transition ${showTrash ? "border-red-400/30 bg-red-500/15 text-red-200" : "border-white/10 bg-white/[0.04] text-white/60 hover:text-white"}`}
+                className={`inline-flex min-h-9 items-center gap-2 rounded-xl border px-3 text-xs font-semibold transition ${
+                  showTrash
+                    ? "border-red-400/30 bg-red-500/15 text-red-200"
+                    : "border-white/10 bg-white/[0.04] text-white/65 hover:text-white"
+                }`}
               >
                 <Trash2 className="h-3.5 w-3.5" /> Lixeira ({trashItems.length})
               </button>
               <button
+                type="button"
                 onClick={onCreateManual}
-                className="flex h-9 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-[11px] font-semibold text-white transition hover:bg-primary-dark"
+                className="flex min-h-9 items-center justify-center gap-1.5 rounded-xl bg-primary px-3 text-xs font-semibold text-white transition hover:bg-primary-dark"
               >
                 <Plus className="h-3.5 w-3.5" /> Novo pedido
               </button>
@@ -265,31 +280,32 @@ const AdminOrdersPanel: FC<AdminOrdersPanelProps> = memo(
         {/* Search + Filters */}
         <div className="admin-toolbar">
           <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-dim" />
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/40" />
             <input
               type="text"
-              placeholder="Buscar por ID, cliente ou email..."
+              placeholder="Buscar por peça, cliente, e-mail ou protocolo..."
               value={localSearch}
               onChange={(e) => setLocalSearch(e.target.value)}
-              className="admin-input w-full pl-9 pr-4"
+              className="admin-input w-full pl-9 pr-4 text-sm sm:text-xs"
             />
           </div>
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar sm:max-w-[65%]">
-            <SlidersHorizontal className="w-3.5 h-3.5 text-dim shrink-0" />
-            {filterStatuses.map((s) => (
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar sm:max-w-[68%]">
+            <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-white/45" />
+            {FILTER_STATUSES.map((s) => (
               <button
                 key={s}
+                type="button"
                 onClick={() => {
                   setStatusFilter(s);
                   setSelectedIds(new Set());
                 }}
-                className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-[10px] font-semibold transition ${
+                className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
                   statusFilter === s
-                    ? "bg-primary/20 border-primary/50 text-primary"
-                    : "bg-white/[0.03] border-white/[0.06] text-dim hover:border-white/10 hover:text-white"
+                    ? "border-primary/50 bg-primary/20 text-blue-200"
+                    : "border-white/[0.08] bg-white/[0.03] text-white/60 hover:border-white/20 hover:text-white"
                 }`}
               >
-                {s === "ALL" ? "Todos" : s === "CANCELED" ? "Cancelados" : STATUS_LABELS[s]}
+                {s === "ALL" ? "Todos" : PRODUCTION_STAGE_LABELS[s]}
               </button>
             ))}
           </div>
@@ -302,19 +318,21 @@ const AdminOrdersPanel: FC<AdminOrdersPanelProps> = memo(
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: "auto" }}
               exit={{ opacity: 0, height: 0 }}
-              className="flex items-center justify-between gap-3 bg-red-500/5 border border-red-500/20 rounded-2xl px-4 py-3 overflow-hidden"
+              className="flex flex-wrap items-center justify-between gap-3 overflow-hidden rounded-2xl border border-red-500/20 bg-red-500/[0.07] px-4 py-3"
             >
-              <p className="text-[11px] font-black uppercase tracking-widest text-red-400">
+              <p className="text-xs font-semibold text-red-200">
                 {selectedIds.size} selecionado{selectedIds.size !== 1 ? "s" : ""}
               </p>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <button
+                  type="button"
                   onClick={() => setSelectedIds(new Set())}
-                  className="px-4 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest text-dim hover:text-white transition-colors"
+                  className="min-h-9 rounded-xl px-3 text-xs font-medium text-white/65 hover:text-white"
                 >
                   Limpar
                 </button>
                 <button
+                  type="button"
                   onClick={() => {
                     const selected = orders.filter((order) => selectedIds.has(order.id));
                     if (onCancelOrders) {
@@ -324,16 +342,17 @@ const AdminOrdersPanel: FC<AdminOrdersPanelProps> = memo(
                     }
                     setSelectedIds(new Set());
                   }}
-                  className="px-4 py-1.5 rounded-xl bg-red-500/20 hover:bg-red-500 text-red-400 hover:text-white text-[10px] font-black uppercase tracking-widest transition-all border border-red-500/30"
+                  className="min-h-9 rounded-xl border border-red-500/30 bg-red-500/20 px-3 text-xs font-semibold text-red-200 transition hover:bg-red-500 hover:text-white"
                 >
-                  Cancelar Selecionados
+                  Cancelar selecionados
                 </button>
                 <button
+                  type="button"
                   onClick={() => {
                     onDeleteOrders(orders.filter((order) => selectedIds.has(order.id)));
                     setSelectedIds(new Set());
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/20 px-4 py-1.5 text-[10px] font-black uppercase tracking-widest text-red-300 transition-all hover:bg-red-500 hover:text-white"
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/20 px-3 text-xs font-semibold text-red-200 transition hover:bg-red-500 hover:text-white"
                 >
                   <Trash2 className="h-3.5 w-3.5" /> Lixeira
                 </button>
@@ -342,177 +361,226 @@ const AdminOrdersPanel: FC<AdminOrdersPanelProps> = memo(
           )}
         </AnimatePresence>
 
-        {/* ── TABLE VIEW ── */}
-        {viewMode === "table" && filteredOrders.length === 0 && (
+        {/* Empty state */}
+        {filteredOrders.length === 0 && viewMode !== "kanban" && (
           <div className="admin-panel px-5 py-12 text-center sm:px-8 sm:py-16">
-            <p className="text-sm font-semibold text-white/70">
+            <p className="text-sm font-semibold text-white/80">
               {statusFilter !== "ALL"
-                ? `Nenhum pedido com status "${STATUS_LABELS[statusFilter]}"`
-                : "Nenhum pedido encontrado"}
+                ? `Nenhum pedido em "${PRODUCTION_STAGE_LABELS[statusFilter]}"`
+                : viewMode === "shopfloor"
+                  ? "Nenhum pedido ativo na fila de produção"
+                  : "Nenhum pedido encontrado"}
             </p>
-            <p className="mt-2 text-xs text-white/40">
+            <p className="mt-2 text-xs text-white/45">
               Ajuste os filtros ou crie um novo pedido manualmente.
             </p>
           </div>
         )}
 
+        {/* ── TABLE VIEW ── */}
         {viewMode === "table" && filteredOrders.length > 0 && (
-          <div className="bg-surface-card rounded-[28px] sm:rounded-[40px] border border-white/5 overflow-hidden">
+          <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0e121a]">
             <div className="overflow-x-auto no-scrollbar">
-              <table className="w-full text-left min-w-[800px]">
+              <table className="w-full min-w-[920px] text-left">
                 <thead>
-                  <tr className="text-[10px] font-black uppercase tracking-[0.15em] text-dim border-b border-white/5">
-                    <th className="p-4 sm:p-5 w-10">
+                  <tr className="border-b border-white/[0.07] text-xs font-semibold text-white/50">
+                    <th className="w-10 p-4">
                       <button
+                        type="button"
                         onClick={toggleSelectAll}
-                        className="hover:text-white transition-colors"
+                        aria-label="Selecionar todos os pedidos"
+                        className="text-white/50 hover:text-white"
                       >
                         {selectedIds.size === filteredOrders.length && filteredOrders.length > 0 ? (
-                          <CheckSquare className="w-4 h-4 text-primary" />
+                          <CheckSquare className="h-4 w-4 text-primary" />
                         ) : (
-                          <Square className="w-4 h-4" />
+                          <Square className="h-4 w-4" />
                         )}
                       </button>
                     </th>
-                    <th className="p-4 sm:p-5">Protocolo</th>
-                    <th className="p-4 sm:p-5">
+                    <th className="p-4">Produto / Pedido</th>
+                    <th className="p-4">
                       <button
+                        type="button"
                         onClick={() => handleSort("userName")}
-                        className="flex items-center gap-1 hover:text-white transition-colors"
+                        className="flex items-center gap-1 hover:text-white"
                       >
-                        Cliente <SortIcon field="userName" />
+                        Cliente{" "}
+                        <SortIcon field="userName" sortField={sortField} sortDir={sortDir} />
                       </button>
                     </th>
-                    <th className="p-4 sm:p-5 hidden xl:table-cell">Itens</th>
-                    <th className="p-4 sm:p-5">
+                    <th className="p-4">
                       <button
+                        type="button"
                         onClick={() => handleSort("total")}
-                        className="flex items-center gap-1 hover:text-white transition-colors"
+                        className="flex items-center gap-1 hover:text-white"
                       >
-                        Total <SortIcon field="total" />
+                        Total / Pagamento{" "}
+                        <SortIcon field="total" sortField={sortField} sortDir={sortDir} />
                       </button>
                     </th>
-                    <th className="p-4 sm:p-5">
+                    <th className="p-4">
                       <button
+                        type="button"
                         onClick={() => handleSort("status")}
-                        className="flex items-center gap-1 hover:text-white transition-colors"
+                        className="flex items-center gap-1 hover:text-white"
                       >
-                        Status <SortIcon field="status" />
+                        Etapa de Produção{" "}
+                        <SortIcon field="status" sortField={sortField} sortDir={sortDir} />
                       </button>
                     </th>
-                    <th className="p-4 sm:p-5">
+                    <th className="p-4">
                       <button
+                        type="button"
                         onClick={() => handleSort("createdAt")}
-                        className="flex items-center gap-1 hover:text-white transition-colors"
+                        className="flex items-center gap-1 hover:text-white"
                       >
-                        Data <SortIcon field="createdAt" />
+                        Data <SortIcon field="createdAt" sortField={sortField} sortDir={sortDir} />
                       </button>
                     </th>
-                    <th className="p-4 sm:p-5 text-right">Ações</th>
+                    <th className="p-4 text-right">Ações</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredOrders.map((o) => (
-                    <tr
-                      key={o.id}
-                      className={`border-b border-white/[0.03] hover:bg-white/[0.02] transition-colors group ${
-                        o.status === "CANCELED" ? "opacity-50" : ""
-                      }`}
-                    >
-                      <td className="p-4 sm:p-5">
-                        <button
-                          onClick={() => toggleSelect(o.id)}
-                          className="hover:text-white transition-colors"
+                  {filteredOrders.map((o) => {
+                    const payment = derivePaymentSummary(o);
+                    const firstItem = o.items?.[0];
+                    const itemTitle = primaryItemName(o);
+                    const extraCount = Math.max(0, (o.items?.length ?? 0) - 1);
+                    return (
+                      <tr
+                        key={o.id}
+                        onClick={() => onSelectOrder(o)}
+                        className={`cursor-pointer border-b border-white/[0.04] transition-colors hover:bg-white/[0.03] ${
+                          o.status === "CANCELED" ? "opacity-55" : ""
+                        }`}
+                      >
+                        <td
+                          className="p-4"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                          }}
                         >
-                          {selectedIds.has(o.id) ? (
-                            <CheckSquare className="w-4 h-4 text-primary" />
-                          ) : (
-                            <Square className="w-4 h-4 text-dim hover:text-white" />
-                          )}
-                        </button>
-                      </td>
-                      <td className="p-4 sm:p-5">
-                        <button
-                          onClick={() => onSelectOrder(o)}
-                          className="font-mono text-xs font-bold text-primary hover:text-white transition-colors"
-                        >
-                          #{o.id.slice(0, 8)}
-                        </button>
-                      </td>
-                      <td className="p-4 sm:p-5">
-                        <p className="text-xs font-bold uppercase text-white/80 truncate max-w-[140px]">
-                          {o.userName || "—"}
-                        </p>
-                        {o.userEmail && (
-                          <p className="text-[11px] text-dim truncate max-w-[140px]">
-                            {o.userEmail}
+                          <button
+                            type="button"
+                            onClick={() => toggleSelect(o.id)}
+                            aria-label={`Selecionar pedido ${o.id.slice(0, 8)}`}
+                            className="text-white/50 hover:text-white"
+                          >
+                            {selectedIds.has(o.id) ? (
+                              <CheckSquare className="h-4 w-4 text-primary" />
+                            ) : (
+                              <Square className="h-4 w-4" />
+                            )}
+                          </button>
+                        </td>
+                        <td className="p-4">
+                          <div className="flex items-center gap-3">
+                            <div className="relative shrink-0">
+                              <OrderItemThumb
+                                src={firstItem?.image}
+                                name={itemTitle}
+                                decorative
+                                className="h-11 w-11 rounded-lg border border-white/10"
+                              />
+                              {extraCount > 0 && (
+                                <span className="absolute -right-1.5 -top-1.5 rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                                  +{extraCount}
+                                </span>
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="max-w-[240px] truncate text-sm font-semibold text-white">
+                                {itemTitle}
+                              </p>
+                              <div className="mt-1">
+                                <CopyProtocolButton id={o.id} />
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="p-4">
+                          <p className="max-w-[160px] truncate text-sm font-medium text-white/85">
+                            {o.userName || "Cliente"}
                           </p>
-                        )}
-                      </td>
-                      <td className="p-4 sm:p-5 hidden xl:table-cell">
-                        <p className="text-[11px] text-secondary truncate max-w-[200px]">
-                          {o.items?.map((i) => i.name || i.fileName).join(" • ") || "—"}
-                        </p>
-                      </td>
-                      <td className="p-4 sm:p-5">
-                        <p className="text-xs font-display font-black text-primary italic">
-                          R$ {(o.total || 0).toFixed(2)}
-                        </p>
-                      </td>
-                      <td className="p-4 sm:p-5">
-                        <select
-                          value={o.status}
-                          onChange={(e) => onUpdateStatus(o.id, e.target.value)}
-                          onClick={(e) => e.stopPropagation()}
-                          className={`text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-lg border outline-none appearance-none cursor-pointer transition-all ${STATUS_COLORS[o.status]}`}
-                        >
-                          {Object.entries(STATUS_LABELS).map(([k, v]) => (
-                            <option key={k} value={k} className="bg-[#0A0A0F] text-white">
-                              {v}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="p-4 sm:p-5">
-                        <p className="text-[11px] font-mono text-dim whitespace-nowrap">
-                          {formatDate(o.createdAt)}
-                        </p>
-                      </td>
-                      <td className="p-4 sm:p-5 text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          <button
-                            onClick={() => onSelectOrder(o)}
-                            className="p-2 rounded-lg text-dim hover:text-white hover:bg-white/5 transition-all"
-                            title="Ver detalhes"
-                          >
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </button>
-                          {o.status !== "CANCELED" && o.status !== "COMPLETED" && (
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onCancelOrder(o);
-                              }}
-                              className="p-2 rounded-lg text-dim hover:text-red-400 hover:bg-red-500/10 transition-all"
-                              title="Cancelar pedido"
-                            >
-                              <XCircle className="w-3.5 h-3.5" />
-                            </button>
+                          {o.userEmail && (
+                            <p className="max-w-[160px] truncate text-xs text-white/45">
+                              {o.userEmail}
+                            </p>
                           )}
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onDeleteOrder(o);
-                            }}
-                            className="p-2 rounded-lg text-dim hover:text-red-400 hover:bg-red-500/10 transition-all"
-                            title="Excluir pedido"
+                        </td>
+                        <td className="p-4">
+                          <p className="font-mono text-sm font-bold text-white">
+                            {formatBRL(o.total || 0)}
+                          </p>
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={`inline-flex rounded-md border px-2 py-0.5 text-[11px] font-medium ${payment.badgeClassName}`}
+                            >
+                              {payment.shortLabel}
+                            </span>
+                            {payment.isPartial && (
+                              <span className="font-mono text-[11px] text-amber-300">
+                                resta {formatBRL(payment.balanceDue)}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="p-4" onClick={(e) => e.stopPropagation()}>
+                          <select
+                            aria-label={`Alterar etapa do pedido ${o.id.slice(0, 8)}`}
+                            value={o.status}
+                            onChange={(e) => onUpdateStatus(o.id, e.target.value)}
+                            className={`min-h-9 cursor-pointer rounded-lg border px-2.5 text-xs font-semibold outline-none ${PRODUCTION_STAGE_COLORS[o.status]}`}
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                            {Object.entries(PRODUCTION_STAGE_LABELS).map(([key, label]) => (
+                              <option key={key} value={key} className="bg-[#0c1017] text-white">
+                                {label}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="p-4">
+                          <p className="whitespace-nowrap font-mono text-xs text-white/55">
+                            {formatDate(o.createdAt)}
+                          </p>
+                        </td>
+                        <td className="p-4 text-right" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex items-center justify-end gap-1">
+                            <button
+                              type="button"
+                              onClick={() => onSelectOrder(o)}
+                              className="grid h-9 w-9 place-items-center rounded-lg text-white/55 transition hover:bg-white/[0.08] hover:text-white"
+                              title="Ver detalhes"
+                              aria-label="Ver detalhes do pedido"
+                            >
+                              <ArrowRight className="h-4 w-4" />
+                            </button>
+                            {o.status !== "CANCELED" && o.status !== "COMPLETED" && (
+                              <button
+                                type="button"
+                                onClick={() => onCancelOrder(o)}
+                                className="grid h-9 w-9 place-items-center rounded-lg text-white/55 transition hover:bg-red-500/15 hover:text-red-300"
+                                title="Cancelar pedido"
+                                aria-label="Cancelar pedido"
+                              >
+                                <XCircle className="h-4 w-4" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => onDeleteOrder(o)}
+                              className="grid h-9 w-9 place-items-center rounded-lg text-white/55 transition hover:bg-red-500/15 hover:text-red-300"
+                              title="Mover para lixeira"
+                              aria-label="Mover pedido para lixeira"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -521,18 +589,18 @@ const AdminOrdersPanel: FC<AdminOrdersPanelProps> = memo(
 
         {/* ── KANBAN VIEW ── */}
         {viewMode === "kanban" && (
-          <div className="flex gap-4 sm:gap-6 overflow-x-auto pb-8 snap-x no-scrollbar">
-            {KANBAN_STAGES.map((stage) => {
+          <div className="flex snap-x gap-4 overflow-x-auto pb-6 no-scrollbar">
+            {visibleKanbanStages.map((stage) => {
               const stageOrders = filteredOrders.filter((o) => o.status === stage.id);
               const Icon = stage.icon;
               return (
                 <div
                   key={stage.id}
                   className={cn(
-                    "min-w-[260px] sm:min-w-[300px] flex-shrink-0 snap-start bg-[#0A0A0F] border rounded-[32px] flex flex-col h-[60vh] sm:h-[65vh] transition-all",
+                    "flex h-[68vh] min-w-[280px] flex-shrink-0 snap-start flex-col rounded-2xl border bg-[#0c1017] transition-all sm:min-w-[310px]",
                     dragOverStage === stage.id
-                      ? "border-primary/50 bg-primary/[0.02]"
-                      : "border-white/5",
+                      ? "border-blue-400/60 bg-blue-500/[0.04]"
+                      : "border-white/[0.08]",
                   )}
                   onDragOver={(e) => {
                     e.preventDefault();
@@ -548,114 +616,224 @@ const AdminOrdersPanel: FC<AdminOrdersPanelProps> = memo(
                     }
                   }}
                 >
-                  <div className="p-4 sm:p-5 border-b border-white/5 bg-white/[0.02]">
-                    <div className="flex items-center justify-between mb-1">
+                  <div className="border-b border-white/[0.07] bg-white/[0.02] p-4">
+                    <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <Icon className={`w-4 h-4 ${stage.color}`} />
-                        <h4 className="text-xs font-black uppercase text-white/80">
-                          {stage.label}
-                        </h4>
+                        <Icon className="h-4 w-4 text-primary" />
+                        <h4 className="text-xs font-semibold text-white">{stage.label}</h4>
                       </div>
-                      <span className="text-[10px] font-black bg-white/5 px-2 py-0.5 rounded-full text-white/40">
+                      <span className="rounded-full bg-white/[0.08] px-2 py-0.5 text-xs font-semibold tabular-nums text-white/70">
                         {stageOrders.length}
                       </span>
                     </div>
                   </div>
-                  <div className="flex-1 p-3 overflow-y-auto no-scrollbar space-y-3">
-                    {stageOrders.map((o) => (
-                      <div
-                        key={o.id}
-                        draggable
-                        onDragStart={(e) => {
-                          e.dataTransfer.setData("text/plain", o.id);
-                        }}
-                        className="bg-surface-card p-3 rounded-[20px] border border-white/5 hover:border-primary/50 cursor-grab active:cursor-grabbing transition-all group relative select-none"
-                      >
-                        <div onClick={() => onSelectOrder(o)} className="cursor-pointer">
-                          {/* Product image + header row */}
-                          <div className="flex items-start gap-2.5 mb-2">
-                            <OrderItemThumb
-                              src={o.items?.[0]?.image}
-                              name={o.items?.[0]?.name}
-                              decorative
-                              className="w-10 h-10 rounded-xl border border-white/5"
-                            />
-                            <div className="min-w-0 flex-1">
-                              <div className="flex justify-between items-start gap-2">
-                                <p className="text-[11px] font-mono text-secondary">
-                                  #{o.id.slice(0, 8)}
-                                </p>
-                                <p className="text-[11px] font-display font-black text-primary italic bg-primary/10 px-1.5 py-0.5 rounded-md shrink-0">
-                                  R$ {(o.total || 0).toFixed(2)}
+                  <div className="flex-1 space-y-3 overflow-y-auto p-3 no-scrollbar">
+                    {stageOrders.map((o) => {
+                      const payment = derivePaymentSummary(o);
+                      const firstItem = o.items?.[0];
+                      const itemTitle = primaryItemName(o);
+                      const extraCount = Math.max(0, (o.items?.length ?? 0) - 1);
+                      return (
+                        <article
+                          key={o.id}
+                          draggable
+                          onDragStart={(e) => {
+                            e.dataTransfer.setData("text/plain", o.id);
+                          }}
+                          className="cursor-grab rounded-xl border border-white/[0.08] bg-[#131823] p-3.5 transition hover:border-blue-400/40 active:cursor-grabbing"
+                        >
+                          <div onClick={() => onSelectOrder(o)} className="cursor-pointer">
+                            <div className="flex items-start gap-2.5">
+                              <div className="relative shrink-0">
+                                <OrderItemThumb
+                                  src={firstItem?.image}
+                                  name={itemTitle}
+                                  decorative
+                                  className="h-11 w-11 rounded-lg border border-white/10"
+                                />
+                                {extraCount > 0 && (
+                                  <span className="absolute -right-1.5 -top-1.5 rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                                    +{extraCount}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <h5 className="truncate text-sm font-semibold text-white">
+                                  {itemTitle}
+                                </h5>
+                                <p className="truncate text-xs text-white/55">
+                                  {o.userName || "Cliente"}
                                 </p>
                               </div>
-                              <h5 className="text-xs font-black uppercase truncate text-white/80 mt-0.5">
-                                {o.userName}
-                              </h5>
+                            </div>
+                            <div className="mt-2.5 flex items-center justify-between gap-2">
+                              <span
+                                className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${payment.badgeClassName}`}
+                              >
+                                {payment.shortLabel}
+                              </span>
+                              <span className="font-mono text-xs font-bold text-white">
+                                {formatBRL(o.total || 0)}
+                              </span>
                             </div>
                           </div>
-                          <p className="text-[11px] text-secondary line-clamp-1 mb-2 font-bold">
-                            {o.items?.map((i: OrderItem) => i.name || i.fileName).join(" • ")}
-                          </p>
-                        </div>
-                        <div className="flex min-h-8 items-center justify-between gap-2 border-t border-white/5 pt-2">
-                          <p className="text-[11px] font-mono text-dim">
-                            {formatDate(o.createdAt)}
-                          </p>
-                          <div className="flex shrink-0 items-center gap-1">
-                            <div className="flex gap-1 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
-                              {o.status !== "CANCELED" && o.status !== "COMPLETED" && (
+
+                          <div
+                            className="mt-2.5 space-y-2 border-t border-white/[0.06] pt-2.5"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <select
+                              aria-label={`Alterar etapa do pedido ${o.id.slice(0, 8)}`}
+                              value={o.status}
+                              onChange={(e) => onUpdateStatus(o.id, e.target.value)}
+                              className="min-h-9 w-full rounded-lg border border-white/10 bg-[#0b0f17] px-2.5 text-xs font-medium text-white/85 outline-none focus:border-blue-400"
+                            >
+                              {Object.entries(PRODUCTION_STAGE_LABELS).map(([key, label]) => (
+                                <option key={key} value={key} className="bg-[#0b0f17] text-white">
+                                  Etapa: {label}
+                                </option>
+                              ))}
+                            </select>
+                            <div className="flex items-center justify-between gap-2">
+                              <CopyProtocolButton id={o.id} />
+                              <div className="flex items-center gap-1">
+                                {o.status !== "CANCELED" && o.status !== "COMPLETED" && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onCancelOrder(o)}
+                                    className="grid h-8 w-8 place-items-center rounded-lg bg-red-500/10 text-red-300 hover:bg-red-500 hover:text-white"
+                                    aria-label="Cancelar pedido"
+                                  >
+                                    <XCircle className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
                                 <button
                                   type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onCancelOrder(o);
-                                  }}
-                                  className="grid h-7 w-7 place-items-center rounded-lg bg-red-500/10 text-red-400 transition-all hover:bg-red-500 hover:text-white"
-                                  title="Cancelar pedido"
-                                  aria-label="Cancelar pedido"
+                                  onClick={() => onDeleteOrder(o)}
+                                  className="grid h-8 w-8 place-items-center rounded-lg bg-red-500/10 text-red-300 hover:bg-red-500 hover:text-white"
+                                  aria-label="Mover pedido para lixeira"
                                 >
-                                  <XCircle className="h-3.5 w-3.5" />
+                                  <Trash2 className="h-3.5 w-3.5" />
                                 </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onDeleteOrder(o);
-                                }}
-                                className="grid h-7 w-7 place-items-center rounded-lg bg-red-500/10 text-red-400 transition-all hover:bg-red-500 hover:text-white"
-                                title="Excluir pedido"
-                                aria-label="Excluir pedido"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onSelectOrder(o)}
+                                  className="grid h-8 w-8 place-items-center rounded-lg bg-white/[0.06] text-white/70 hover:bg-blue-600 hover:text-white"
+                                  aria-label="Ver detalhes do pedido"
+                                >
+                                  <ArrowRight className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
                             </div>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onSelectOrder(o);
-                              }}
-                              className="grid h-7 w-7 place-items-center rounded-lg bg-white/5 text-dim transition-all hover:bg-primary hover:text-white"
-                              title="Ver pedido"
-                              aria-label="Ver pedido"
-                            >
-                              <ArrowRight className="h-3 w-3" />
-                            </button>
                           </div>
-                        </div>
-                      </div>
-                    ))}
+                        </article>
+                      );
+                    })}
                     {stageOrders.length === 0 && (
                       <div className="py-10 text-center">
-                        <p className="text-[10px] font-black uppercase text-subtle tracking-widest border border-white/5 border-dashed rounded-xl p-3 w-2/3 mx-auto">
-                          Arraste pedidos aqui
+                        <p className="mx-auto w-4/5 rounded-xl border border-dashed border-white/10 p-3 text-xs text-white/40">
+                          Arraste ou mova pedidos para esta etapa
                         </p>
                       </div>
                     )}
                   </div>
                 </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* ── SHOP FLOOR VIEW (Mobile / Tablet 1-touch) ── */}
+        {viewMode === "shopfloor" && filteredOrders.length > 0 && (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {filteredOrders.map((o) => {
+              const payment = derivePaymentSummary(o);
+              const nextStage = getNextProductionStage(o.status);
+              const firstItem = o.items?.[0];
+              const itemTitle = primaryItemName(o);
+              const qty = o.items?.reduce((acc, item) => acc + (item.quantity || 1), 0) ?? 1;
+              return (
+                <article
+                  key={o.id}
+                  className="flex flex-col justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#10151f] p-4"
+                >
+                  <div className="space-y-3">
+                    <div
+                      onClick={() => onSelectOrder(o)}
+                      className="flex cursor-pointer items-start gap-3"
+                    >
+                      <OrderItemThumb
+                        src={firstItem?.image}
+                        name={itemTitle}
+                        className="h-14 w-14 rounded-xl border border-white/10"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <h3 className="truncate text-base font-bold text-white">{itemTitle}</h3>
+                        <p className="truncate text-xs text-white/60">
+                          {qty}x · {o.userName || "Cliente"}
+                        </p>
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          <span
+                            className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${PRODUCTION_STAGE_COLORS[o.status]}`}
+                          >
+                            {PRODUCTION_STAGE_LABELS[o.status]}
+                          </span>
+                          <span
+                            className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${payment.badgeClassName}`}
+                          >
+                            {payment.shortLabel}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-x-3 gap-y-1 rounded-xl border border-white/[0.06] bg-black/25 px-3 py-2 text-xs text-white/70">
+                      <span>{firstItem?.options?.material || firstItem?.materialId || "PLA"}</span>
+                      {firstItem?.options?.infill !== undefined && (
+                        <span>Infill {firstItem.options.infill}%</span>
+                      )}
+                      {firstItem?.options?.printTime && (
+                        <span>Tempo {firstItem.options.printTime}</span>
+                      )}
+                      {o.materialUsages?.length ? (
+                        <span>{o.materialUsages.length} filamento(s)</span>
+                      ) : null}
+                    </div>
+
+                    {o.notes && (
+                      <p className="line-clamp-2 rounded-xl border border-amber-400/20 bg-amber-500/[0.06] px-3 py-2 text-xs text-amber-100/90">
+                        {o.notes}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="space-y-2 border-t border-white/[0.06] pt-3">
+                    {nextStage && (
+                      <button
+                        type="button"
+                        onClick={() => onUpdateStatus(o.id, nextStage)}
+                        className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white transition hover:bg-blue-500 active:scale-[0.99]"
+                      >
+                        Avançar → {PRODUCTION_STAGE_LABELS[nextStage]}
+                      </button>
+                    )}
+                    <div className="flex items-center gap-2">
+                      <select
+                        aria-label={`Alterar etapa do pedido ${o.id.slice(0, 8)}`}
+                        value={o.status}
+                        onChange={(e) => onUpdateStatus(o.id, e.target.value)}
+                        className="min-h-11 flex-1 rounded-xl border border-white/10 bg-[#0b0f17] px-3 text-xs font-semibold text-white outline-none focus:border-blue-400"
+                      >
+                        {Object.entries(PRODUCTION_STAGE_LABELS).map(([key, label]) => (
+                          <option key={key} value={key} className="bg-[#0b0f17] text-white">
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                      <CopyProtocolButton id={o.id} />
+                    </div>
+                  </div>
+                </article>
               );
             })}
           </div>

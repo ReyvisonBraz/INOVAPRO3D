@@ -66,7 +66,7 @@ export function AdminQuoteEditorActions({
           onClick={onApprove}
           className="h-11 w-full rounded-xl bg-emerald-500 px-5 text-[10px] font-black uppercase text-white shadow-lg shadow-emerald-500/10 hover:bg-emerald-600"
         >
-          <CheckCircle2 className="h-4 w-4" /> Aprovar e faturar
+          <CheckCircle2 className="h-4 w-4" /> Aprovar e criar pedido
         </Button>
         <Button
           variant="outline"

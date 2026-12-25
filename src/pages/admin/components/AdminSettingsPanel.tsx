@@ -114,12 +114,12 @@ const PRICING_FIELDS: {
     hint: "à vista na vitrine",
   },
   {
-    label: "Parcelas s/ juros",
+    label: "Máx. parcelas cartão",
     key: "maxInstallments",
     min: 1,
     step: 1,
     suffix: "x",
-    hint: "máx. no cartão",
+    hint: "juros pelo comprador (MP)",
   },
 ];
 

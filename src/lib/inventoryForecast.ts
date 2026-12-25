@@ -28,6 +28,8 @@ export interface MaterialForecastRow {
   spoolsMissing: number;
 }
 
+export type ForecastStatus = "SUFFICIENT" | "SHORTAGE" | "UNVERIFIED";
+
 export interface InventoryForecast {
   rows: MaterialForecastRow[];
   /** Apenas as linhas com falta, ordenadas da maior para a menor. */
@@ -38,6 +40,8 @@ export interface InventoryForecast {
   unknownGrams: number;
   totalGrams: number;
   hasShortage: boolean;
+  /** Estado consolidado de verificação de estoque (3 estados). */
+  status: ForecastStatus;
 }
 
 const positive = (value: unknown): number => {
@@ -113,6 +117,12 @@ export function buildInventoryForecast(
   const shortages = rows.filter((row) => row.shortfall > 0);
   const manualGrams = manualGramsTotal(project);
   const trackedGrams = [...required.values()].reduce((sum, grams) => sum + grams, 0);
+  const hasShortage = shortages.length > 0;
+  const status: ForecastStatus = hasShortage
+    ? "SHORTAGE"
+    : manualGrams > 0 || unknownGrams > 0 || trackedGrams <= 0
+      ? "UNVERIFIED"
+      : "SUFFICIENT";
 
   return {
     rows,
@@ -120,6 +130,7 @@ export function buildInventoryForecast(
     manualGrams,
     unknownGrams,
     totalGrams: trackedGrams + manualGrams,
-    hasShortage: shortages.length > 0,
+    hasShortage,
+    status,
   };
 }

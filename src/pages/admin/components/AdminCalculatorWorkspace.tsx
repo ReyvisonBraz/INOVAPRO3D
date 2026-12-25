@@ -48,6 +48,9 @@ export function AdminCalculatorWorkspace({ onQuoteSaved }: AdminCalculatorWorksp
     const handleOpen = (event: Event) => {
       const request = (event as CustomEvent<AdminCalculatorOpenRequest>).detail;
       if (!request?.quote && !request?.template) {
+        if (request?.calcMode) {
+          setLaunchRequest((current) => ({ ...current, calcMode: request.calcMode }));
+        }
         openCalculator();
         return;
       }
@@ -177,6 +180,7 @@ export function AdminCalculatorWorkspace({ onQuoteSaved }: AdminCalculatorWorksp
                     embedded
                     initialQuote={launchRequest.quote}
                     initialTemplate={launchRequest.template}
+                    initialCalcMode={launchRequest.calcMode}
                     intent={launchRequest.mode}
                     onQuoteSaved={onQuoteSaved}
                   />

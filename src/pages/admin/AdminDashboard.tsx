@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { auth } from "../../services/firebase";
 import {
   backfillProductCategoryIds,
@@ -36,24 +36,9 @@ import { useShowcaseAdmin } from "./hooks/useShowcaseAdmin";
 import { useFAQAdmin } from "./hooks/useFAQAdmin";
 import { useSupportAdmin } from "./hooks/useSupportAdmin";
 import { useCRMAdmin } from "./hooks/useCRMAdmin";
-import AdminOverviewPanel from "./components/AdminOverviewPanel";
-import AdminOrdersPanel from "./components/AdminOrdersPanel";
-import AdminProductsPanel from "./components/AdminProductsPanel";
-import AdminCategoriesPanel from "./components/AdminCategoriesPanel";
-import AdminMaterialsPanel from "./components/AdminMaterialsPanel";
-import AdminPrintersPanel from "./components/AdminPrintersPanel";
 import AdminPrinterFormModal from "./components/AdminPrinterFormModal";
-import AdminQuotesPanel from "./components/AdminQuotesPanel";
-import AdminSupportPanel from "./components/AdminSupportPanel";
-import AdminCRMPanel from "./components/AdminCRMPanel";
-import AdminFAQPanel from "./components/AdminFAQPanel";
-import AdminShowcasePanel from "./components/AdminShowcasePanel";
-import AdminLogsPanel from "./components/AdminLogsPanel";
-import AdminErrorReportsPanel from "./components/AdminErrorReportsPanel";
-import AdminReviewsPanel from "./components/AdminReviewsPanel";
-import AdminSettingsPanel from "./components/AdminSettingsPanel";
-import { AdminCouponsPanel } from "./components/AdminCouponsPanel";
 import { AdminHeader } from "./components/AdminHeader";
+import { AdminCommandPalette } from "./components/AdminCommandPalette";
 import { AdminManualSaleModal } from "./components/AdminManualSaleModal";
 import { AdminCalculatorWorkspace } from "./components/AdminCalculatorWorkspace";
 import { openAdminCalculator } from "./adminCalculatorEvents";
@@ -63,14 +48,13 @@ import {
 } from "../../components/print/PrintDocumentHost";
 import { buildQuoteDocumentData, deriveProductSpecAuto } from "../../lib/quoteDocument";
 import { printDocument, type PrintDocumentMode } from "../../lib/printing";
-import AdminTrashPanel from "./components/AdminTrashPanel";
-import AdminCalculatorTemplatesPanel from "./components/AdminCalculatorTemplatesPanel";
 import { AdminPanelRoute, AdminPanelRouter } from "./components/AdminPanelRouter";
 import { AdminCustomerDetailModal } from "./components/AdminCustomerDetailModal";
 import { AdminCustomerFormModal } from "./components/AdminCustomerFormModal";
 import { AdminMaterialFormModal } from "./components/AdminMaterialFormModal";
 import { AdminShowcaseFormModal } from "./components/AdminShowcaseFormModal";
 import { AdminOrderDetailModal } from "./components/AdminOrderDetailModal";
+import { AdminQuoteApproveModal } from "./components/AdminQuoteApproveModal";
 import { AdminQuoteApprovalSuccess } from "./components/AdminQuoteApprovalSuccess";
 import { AdminQuoteEditorHeader } from "./components/AdminQuoteEditorHeader";
 import { AdminQuoteCalcSnapshotNotice } from "./components/AdminQuoteCalcSnapshotNotice";
@@ -85,6 +69,29 @@ import { AdminQuotePricingAssistant } from "./components/AdminQuotePricingAssist
 import { AdminQuoteEditorActions } from "./components/AdminQuoteEditorActions";
 import { AdminProductFormModal } from "./components/AdminProductFormModal";
 import { AdminCategoryFormModal } from "./components/AdminCategoryFormModal";
+
+const AdminOverviewPanel = lazy(() => import("./components/AdminOverviewPanel"));
+const AdminOrdersPanel = lazy(() => import("./components/AdminOrdersPanel"));
+const AdminProductsPanel = lazy(() => import("./components/AdminProductsPanel"));
+const AdminCategoriesPanel = lazy(() => import("./components/AdminCategoriesPanel"));
+const AdminMaterialsPanel = lazy(() => import("./components/AdminMaterialsPanel"));
+const AdminPrintersPanel = lazy(() => import("./components/AdminPrintersPanel"));
+const AdminCalculatorTemplatesPanel = lazy(
+  () => import("./components/AdminCalculatorTemplatesPanel"),
+);
+const AdminQuotesPanel = lazy(() => import("./components/AdminQuotesPanel"));
+const AdminSupportPanel = lazy(() => import("./components/AdminSupportPanel"));
+const AdminCRMPanel = lazy(() => import("./components/AdminCRMPanel"));
+const AdminFAQPanel = lazy(() => import("./components/AdminFAQPanel"));
+const AdminShowcasePanel = lazy(() => import("./components/AdminShowcasePanel"));
+const AdminCouponsPanel = lazy(() =>
+  import("./components/AdminCouponsPanel").then((m) => ({ default: m.AdminCouponsPanel })),
+);
+const AdminReviewsPanel = lazy(() => import("./components/AdminReviewsPanel"));
+const AdminLogsPanel = lazy(() => import("./components/AdminLogsPanel"));
+const AdminErrorReportsPanel = lazy(() => import("./components/AdminErrorReportsPanel"));
+const AdminTrashPanel = lazy(() => import("./components/AdminTrashPanel"));
+const AdminSettingsPanel = lazy(() => import("./components/AdminSettingsPanel"));
 
 function isQuoteRecord(record: Quote | Ticket): record is Quote {
   return typeof record.fileName === "string" && typeof record.materialId === "string";
@@ -131,6 +138,19 @@ export default function AdminDashboard() {
   const [auditView, setAuditView] = useState<"errors" | "audit">("errors");
   const [isSyncing, setIsSyncing] = useState(false);
   const [manualSaleMode, setManualSaleMode] = useState<"order" | "quote" | null>(null);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [quoteToApprove, setQuoteToApprove] = useState<Quote | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setIsCommandPaletteOpen((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const {
     globalSettings,
@@ -243,6 +263,7 @@ export default function AdminDashboard() {
   // ── Ações sobre registros (status, exclusão, rastreio) ──
   const {
     updateStatus,
+    recordOrderPayment,
     cancelOrders,
     deleteItem,
     deleteItems,
@@ -389,6 +410,7 @@ export default function AdminDashboard() {
     approvalStatus,
     setApprovalStatus,
     handleWhatsAppQuote,
+    handleMarkQuoteSent,
     handleApproveQuote,
     handleSaveQuoteSpecifications,
   } = useQuoteAdmin({ customers, selectedCustomer, setSelectedCustomer, activeTab, fetchData });
@@ -698,7 +720,8 @@ export default function AdminDashboard() {
   const sidebarCounts = useMemo(
     () => ({
       orders: orders.filter((o) => o.status === "PENDING_PAYMENT").length,
-      quotes: quotes.filter((q) => q.status === "PENDING").length,
+      quotes: quotes.filter((q) => !q.status || q.status === "PENDING" || q.status === "IN_REVIEW")
+        .length,
       trash: trashItems.length,
     }),
     [orders, quotes, trashItems.length],
@@ -741,6 +764,7 @@ export default function AdminDashboard() {
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
         onSelectTab={(tab) => setActiveTab(tab)}
+        onOpenCalculator={() => openAdminCalculator({ mode: "NEW" })}
         onLogout={() => auth.signOut()}
         counts={sidebarCounts}
       />
@@ -756,475 +780,492 @@ export default function AdminDashboard() {
           onOpenSidebar={() => setIsSidebarOpen(true)}
           onSearchChange={setSearchTerm}
           onSyncData={syncAdminData}
+          onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
         />
 
         {/* TAB CONTENT */}
         <div className="admin-content overflow-x-hidden">
-          <AdminPanelRouter activeTab={activeTab}>
-            <AdminPanelRoute tab="overview">
-              <AdminOverviewPanel
-                orders={filteredOrders}
-                quotes={filteredQuotes}
-                searchTerm={searchTerm}
-                onSelectOrder={handleSelectOrderAndTab}
-                onCancelOrder={(o) =>
-                  triggerConfirm(
-                    "Cancelar Pedido",
-                    `Deseja cancelar o pedido #${o.id.slice(0, 12)} de ${o.userName}?`,
-                    () => updateStatus("orders", o.id, "CANCELED"),
-                    true,
-                    "Sim, Cancelar",
-                  )
-                }
-                onDeleteOrder={(o) =>
-                  triggerConfirm(
-                    "Mover pedido para a lixeira",
-                    `O pedido #${o.id.slice(0, 12)} poderá ser restaurado. Pedidos em andamento são protegidos.`,
-                    () => deleteItem("orders", o.id),
-                    true,
-                    "Mover para lixeira",
-                  )
-                }
-                onTabChange={handleTabChange}
-              />
-            </AdminPanelRoute>
-            <AdminPanelRoute tab="orders">
-              <AdminOrdersPanel
-                orders={filteredOrders}
-                searchTerm={searchTerm}
-                onSelectOrder={setSelectedOrder}
-                onUpdateStatus={(id, status) => updateStatus("orders", id, status)}
-                onCreateManual={() => setManualSaleMode("order")}
-                onCancelOrder={(o) =>
-                  triggerConfirm(
-                    "Cancelar Pedido",
-                    `Deseja cancelar o pedido #${o.id.slice(0, 12)} de ${o.userName}?`,
-                    () => updateStatus("orders", o.id, "CANCELED"),
-                    true,
-                    "Sim, Cancelar",
-                  )
-                }
-                onCancelOrders={(selected) =>
-                  triggerConfirm(
-                    "Cancelar Pedidos",
-                    `Deseja cancelar ${selected.length} ${selected.length === 1 ? "pedido selecionado" : "pedidos selecionados"}?`,
-                    () => void cancelOrders(selected),
-                    true,
-                    "Sim, Cancelar",
-                  )
-                }
-                onDeleteOrder={(o) =>
-                  triggerConfirm(
-                    "Mover pedido para a lixeira",
-                    `O pedido #${o.id.slice(0, 12)} poderá ser restaurado. Pedidos em andamento são protegidos.`,
-                    () => deleteItem("orders", o.id),
-                    true,
-                    "Mover para lixeira",
-                  )
-                }
-                onDeleteOrders={(selected) =>
-                  triggerConfirm(
-                    "Mover pedidos para a lixeira",
-                    "Somente pedidos em Aguardando pagamento ou Cancelados serão movidos. Os demais serão preservados.",
-                    () =>
-                      void deleteItems(
-                        "orders",
-                        selected.map((order) => order.id),
-                      ),
-                    true,
-                    "Mover permitidos",
-                  )
-                }
-                trashItems={orderTrashItems}
-                trashBlocked={trashBlocked}
-                onRestoreTrash={(entry) =>
-                  triggerConfirm(
-                    "Restaurar pedido",
-                    `Deseja restaurar “${entry.label}”?`,
-                    () => void restoreTrashItem(entry),
-                    false,
-                    "Restaurar",
-                  )
-                }
-                onDeleteTrashPermanently={(entry) =>
-                  triggerConfirm(
-                    "Excluir pedido definitivamente",
-                    `“${entry.label}” não poderá mais ser recuperado.`,
-                    () => void permanentlyDeleteTrashItem(entry),
-                    true,
-                    "Excluir de vez",
-                  )
-                }
-                onEmptyTrash={() =>
-                  triggerConfirm(
-                    "Esvaziar lixeira de pedidos",
-                    `${orderTrashItems.length} pedido(s) serão excluídos definitivamente e não poderão ser restaurados.`,
-                    () => void emptyTrashItems(orderTrashItems),
-                    true,
-                    "Esvaziar lixeira",
-                  )
-                }
-              />
-            </AdminPanelRoute>
-            <AdminPanelRoute tab="products">
-              <AdminProductsPanel
-                products={products}
-                categories={categories}
-                onDuplicate={handleDuplicateProduct}
-                onEdit={handleEditProduct}
-                onDelete={(id) =>
-                  triggerConfirm(
-                    "Excluir Produto",
-                    "Tem certeza que deseja excluir este produto permanentemente?",
-                    () => deleteItem("products", id),
-                    true,
-                  )
-                }
-                onBatchDelete={(ids) =>
-                  triggerConfirm(
-                    "Excluir Produtos",
-                    `Tem certeza que deseja excluir ${ids.length} produto(s) permanentemente?`,
-                    () => {
-                      ids.forEach((id) => deleteItem("products", id));
-                    },
-                    true,
-                  )
-                }
-                onUpdateStock={handleUpdateStock}
-                onAddProduct={() => {
-                  resetNewProduct();
-                  setSelectedProduct(null);
-                  setIsEditingProduct(false);
-                  setIsAddingProduct(true);
-                }}
-                onMoveToCategory={(ids, categoryId) => {
-                  const name = categories.find((c) => c.id === categoryId)?.name ?? "";
-                  void moveProductsToCategory(ids, categoryId, {
-                    successMessage: `${ids.length} produto(s) movido(s) para ${name}`,
-                  });
-                }}
-                onChangeCategory={(id, categoryId) => {
-                  void moveProductsToCategory([id], categoryId);
-                }}
-              />
-            </AdminPanelRoute>
-            <AdminPanelRoute tab="categories">
-              <AdminCategoriesPanel
-                categories={categories}
-                productsCount={countProductsByCategoryId(categories, products)}
-                assignedProducts={
-                  products.filter((p) => !isProductCategoryPending(categories, p)).length
-                }
-                backfillPlan={planCategoryBackfill(categories, products)}
-                onRunBackfill={runCategoryBackfill}
-                onAdd={(parentId) => {
-                  setNewCategory({
-                    name: "",
-                    description: "",
-                    image: "",
-                    active: true,
-                    parentId: parentId || "",
-                  });
-                  setIsEditingCategory(false);
-                  setEditingCategoryId(null);
-                  setIsAddingCategory(true);
-                }}
-                onEdit={(cat) => {
-                  setNewCategory({
-                    name: cat.name,
-                    description: cat.description || "",
-                    image: cat.image || "",
-                    active: cat.active !== false,
-                    parentId: cat.parentId || "",
-                  });
-                  setEditingCategoryId(cat.id);
-                  setIsEditingCategory(true);
-                  setIsAddingCategory(true);
-                }}
-                onDelete={(id) =>
-                  triggerConfirm(
-                    "Excluir categoria",
-                    "Tem certeza? Os produtos não serão removidos, mas ficarão sem uma categoria válida.",
-                    () => deleteItem("categories", id),
-                    true,
-                  )
-                }
-                onToggleActive={handleToggleCategoryActive}
-                onReorder={handleReorderCategory}
-                onSetCover={(cat) => {
-                  setNewCategory({
-                    name: cat.name,
-                    description: cat.description || "",
-                    image: cat.image || "",
-                    active: cat.active !== false,
-                    parentId: cat.parentId || "",
-                  });
-                  setEditingCategoryId(cat.id);
-                  setIsEditingCategory(true);
-                  setIsAddingCategory(true);
-                }}
-              />
-            </AdminPanelRoute>
-            <AdminPanelRoute tab="materials">
-              <AdminMaterialsPanel
-                materials={materials}
-                onDeleteMaterial={(id) => deleteItem("materials", id)}
-                onAddMaterial={openMaterialForm}
-                onEditMaterial={openMaterialEditor}
-                onToggleStock={(id, current) =>
-                  updateStatus("materials", id, { inStock: !current })
-                }
-                onAdjustStock={handleAdjustMaterialStock}
-              />
-            </AdminPanelRoute>
-            <AdminPanelRoute tab="printers">
-              <AdminPrintersPanel
-                printers={printers}
-                blocked={printersBlocked}
-                onAdd={printerAdmin.openNewPrinter}
-                onEdit={printerAdmin.openEditPrinter}
-                onSetDefault={printerAdmin.handleSetDefaultPrinter}
-                onToggleActive={printerAdmin.handleTogglePrinterActive}
-                onDelete={(printer) =>
-                  triggerConfirm(
-                    "Excluir impressora",
-                    `"${printer.name}" sai do cadastro. Orçamentos já salvos mantêm os valores usados no cálculo.`,
-                    () => printerAdmin.handleDeletePrinter(printer.id),
-                    true,
-                    "Sim, Excluir",
-                  )
-                }
-              />
-            </AdminPanelRoute>
-            <AdminPanelRoute tab="calculatorTemplates">
-              <AdminCalculatorTemplatesPanel
-                onEditInCalculator={(template) => openAdminCalculator({ mode: "NEW", template })}
-              />
-            </AdminPanelRoute>
-            <AdminPanelRoute tab="quotes">
-              <AdminQuotesPanel
-                quotes={filteredQuotes}
-                onSelectQuote={setSelectedCustomer}
-                onApproveQuote={handleApproveQuote}
-                onDeleteQuote={(type, id) =>
-                  triggerConfirm(
-                    "Mover orçamento para a lixeira",
-                    "O orçamento poderá ser restaurado depois. Se houver um pedido em andamento vinculado, a exclusão será bloqueada.",
-                    () => void deleteItem(type, id),
-                    true,
-                    "Mover para lixeira",
-                  )
-                }
-                onWhatsApp={(q) =>
-                  handleWhatsAppQuote(
-                    q,
-                    q.total || q.estimatedPrice || 45.9,
-                    undefined,
-                    q.phone,
-                    q.infill,
-                    q.printTime,
-                    q.weight,
-                  )
-                }
-                isApprovingQuote={isApprovingQuote}
-                onCreateManual={() => setManualSaleMode("quote")}
-                onEditInCalculator={(quote) => openAdminCalculator({ mode: "EDIT", quote })}
-                onDuplicateInCalculator={(quote) =>
-                  openAdminCalculator({ mode: "DUPLICATE", quote })
-                }
-                onPrintClient={(quote) => handlePrintSavedQuote(quote, "CLIENT")}
-                onPrintProduction={(quote) => handlePrintSavedQuote(quote, "PRODUCTION")}
-                onPrintClientBatch={(selected) => handlePrintSavedQuotes(selected, "CLIENT")}
-                onPrintProductionBatch={(selected) =>
-                  handlePrintSavedQuotes(selected, "PRODUCTION")
-                }
-                onDeleteQuotes={(selected) =>
-                  triggerConfirm(
-                    "Mover orçamentos para a lixeira",
-                    `${selected.length} orçamento(s) serão movidos. Os vinculados a pedidos em andamento serão preservados.`,
-                    () =>
-                      void deleteItems(
-                        "quotes",
-                        selected.map((quote) => quote.id),
-                      ),
-                    true,
-                    "Mover selecionados",
-                  )
-                }
-                trashItems={quoteTrashItems}
-                trashBlocked={trashBlocked}
-                onRestoreTrash={(entry) =>
-                  triggerConfirm(
-                    "Restaurar orçamento",
-                    `Deseja restaurar “${entry.label}”?`,
-                    () => void restoreTrashItem(entry),
-                    false,
-                    "Restaurar",
-                  )
-                }
-                onDeleteTrashPermanently={(entry) =>
-                  triggerConfirm(
-                    "Excluir orçamento definitivamente",
-                    `“${entry.label}” não poderá mais ser recuperado.`,
-                    () => void permanentlyDeleteTrashItem(entry),
-                    true,
-                    "Excluir de vez",
-                  )
-                }
-                onEmptyTrash={() =>
-                  triggerConfirm(
-                    "Esvaziar lixeira de orçamentos",
-                    `${quoteTrashItems.length} orçamento(s) serão excluídos definitivamente e não poderão ser restaurados.`,
-                    () => void emptyTrashItems(quoteTrashItems),
-                    true,
-                    "Esvaziar lixeira",
-                  )
-                }
-                hasMore={quotesHasMore}
-                loadingMore={quotesLoadingMore}
-                onLoadMore={loadMoreQuotes}
-              />
-            </AdminPanelRoute>
-            <AdminPanelRoute tab="support">
-              <AdminSupportPanel
-                tickets={tickets}
-                selectedTicket={selectedCustomer as Ticket | null}
-                replyText={replyText}
-                onSelectTicket={(t) => setSelectedCustomer(t)}
-                onReplyChange={setReplyText}
-                onSendReply={handleSendReply}
-                onMarkResolved={(id) => handleUpdateTicket(id, "RESOLVIDO")}
-                onDeleteTicket={(id) => deleteItem("tickets", id)}
-              />
-            </AdminPanelRoute>
-            <AdminPanelRoute tab="crm">
-              <AdminCRMPanel
-                customers={filteredCustomers}
-                orders={orders}
-                searchTerm={searchTerm}
-                onSelectCRMUser={setSelectedCRMUser}
-                onEditCustomer={openCustomerEditor}
-                onAddCustomer={openNewCustomer}
-                onExportCSV={exportCustomersToCSV}
-              />
-            </AdminPanelRoute>
-            <AdminPanelRoute tab="faqs">
-              <AdminFAQPanel
-                faqs={faqs}
-                onDeleteFAQ={(id) => deleteItem("faqs", id)}
-                onAddFAQ={() => setIsAddingFAQ(true)}
-                isAddingFAQ={isAddingFAQ}
-                newFAQ={newFAQ}
-                setNewFAQ={setNewFAQ}
-                onFAQSubmit={handleFAQSubmit}
-                setIsAddingFAQ={setIsAddingFAQ}
-              />
-            </AdminPanelRoute>
-            <AdminPanelRoute tab="showcase">
-              <AdminShowcasePanel
-                showcase={showcase}
-                onDeleteShowcase={(id) => deleteItem("showcase", id)}
-                onAddShowcase={openNewShowcase}
-                onEditShowcase={openShowcaseEditor}
-              />
-            </AdminPanelRoute>
-            <AdminPanelRoute tab="coupons">
-              <AdminCouponsPanel
-                coupons={coupons}
-                isAdding={isCouponAdding}
-                form={couponForm}
-                setForm={setCouponForm}
-                onOpen={openCouponForm}
-                onCreate={handleCreateCoupon}
-                onToggle={handleToggleCoupon}
-                onDelete={(id) => void deleteItem("coupons", id)}
-                onClose={() => setCouponAdding(false)}
-              />
-            </AdminPanelRoute>
-            <AdminPanelRoute tab="reviews">
-              <AdminReviewsPanel />
-            </AdminPanelRoute>
-            <AdminPanelRoute tab="logs">
-              <div className="space-y-5">
-                <div className="inline-flex gap-1 rounded-2xl border border-white/[0.07] bg-white/[0.02] p-1">
-                  <button
-                    onClick={() => setAuditView("errors")}
-                    className={cn(
-                      "rounded-xl px-4 py-2 text-[11px] font-bold uppercase tracking-wide transition-colors",
-                      auditView === "errors"
-                        ? "bg-white/[0.08] text-white"
-                        : "text-white/45 hover:text-white",
-                    )}
-                  >
-                    Relatos de Erro
-                  </button>
-                  <button
-                    onClick={() => setAuditView("audit")}
-                    className={cn(
-                      "rounded-xl px-4 py-2 text-[11px] font-bold uppercase tracking-wide transition-colors",
-                      auditView === "audit"
-                        ? "bg-white/[0.08] text-white"
-                        : "text-white/45 hover:text-white",
-                    )}
-                  >
-                    Ações (Auditoria)
-                  </button>
-                </div>
-                {auditView === "errors" ? (
-                  <AdminErrorReportsPanel />
-                ) : (
-                  <AdminLogsPanel logs={logs} />
-                )}
+          <Suspense
+            fallback={
+              <div className="flex min-h-[260px] items-center justify-center">
+                <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
               </div>
-            </AdminPanelRoute>
-            <AdminPanelRoute tab="trash">
-              <AdminTrashPanel
-                items={trashItems}
-                blocked={trashBlocked}
-                onRestore={(entry) =>
-                  triggerConfirm(
-                    "Restaurar item",
-                    `Deseja restaurar “${entry.label}” ao cadastro original?`,
-                    () => void restoreTrashItem(entry),
-                    false,
-                    "Restaurar",
-                  )
-                }
-                onDeletePermanently={(entry) =>
-                  triggerConfirm(
-                    "Excluir permanentemente",
-                    `“${entry.label}” não poderá mais ser recuperado.`,
-                    () => void permanentlyDeleteTrashItem(entry),
-                    true,
-                    "Excluir definitivamente",
-                  )
-                }
-              />
-            </AdminPanelRoute>
-            <AdminPanelRoute tab="settings">
-              <AdminSettingsPanel
-                globalSettings={globalSettings}
-                machineConfig={machineConfig}
-                pricingSettings={pricingSettings}
-                companyProfile={companyAdmin.companyProfile}
-                isSavingCompany={companyAdmin.isSavingCompany}
-                isUploadingLogo={companyAdmin.isUploadingLogo}
-                printersCount={printers.length}
-                onUpdateGlobalSettings={setGlobalSettings}
-                onUpdateMachineConfig={setMachineConfig}
-                onUpdatePricingSettings={setPricingSettings}
-                onUpdateCompanyField={companyAdmin.updateCompanyField}
-                onUpdateCompanyAddress={companyAdmin.updateCompanyAddress}
-                onSaveGlobalSettings={handleSaveGlobalSettings}
-                onSaveMachineConfig={handleSaveMachineConfig}
-                onSavePricingSettings={handleSavePricingSettings}
-                onSaveCompany={companyAdmin.handleSaveCompany}
-                onUploadCompanyLogo={companyAdmin.handleUploadLogo}
-                onOpenPrinters={() => setActiveTab("printers")}
-                onToggleMaintenance={toggleMaintenance}
-              />
-            </AdminPanelRoute>
-          </AdminPanelRouter>
+            }
+          >
+            <AdminPanelRouter activeTab={activeTab}>
+              <AdminPanelRoute tab="overview">
+                <AdminOverviewPanel
+                  orders={filteredOrders}
+                  quotes={filteredQuotes}
+                  searchTerm={searchTerm}
+                  onSelectOrder={handleSelectOrderAndTab}
+                  onCancelOrder={(o) =>
+                    triggerConfirm(
+                      "Cancelar Pedido",
+                      `Deseja cancelar o pedido #${o.id.slice(0, 12)} de ${o.userName}?`,
+                      () => updateStatus("orders", o.id, "CANCELED"),
+                      true,
+                      "Sim, Cancelar",
+                    )
+                  }
+                  onDeleteOrder={(o) =>
+                    triggerConfirm(
+                      "Mover pedido para a lixeira",
+                      `O pedido #${o.id.slice(0, 12)} poderá ser restaurado. Pedidos em andamento são protegidos.`,
+                      () => deleteItem("orders", o.id),
+                      true,
+                      "Mover para lixeira",
+                    )
+                  }
+                  onTabChange={handleTabChange}
+                />
+              </AdminPanelRoute>
+              <AdminPanelRoute tab="orders">
+                <AdminOrdersPanel
+                  orders={filteredOrders}
+                  searchTerm={searchTerm}
+                  onSelectOrder={setSelectedOrder}
+                  onUpdateStatus={(id, status) => updateStatus("orders", id, status)}
+                  onCreateManual={() => setManualSaleMode("order")}
+                  onCancelOrder={(o) =>
+                    triggerConfirm(
+                      "Cancelar Pedido",
+                      `Deseja cancelar o pedido #${o.id.slice(0, 12)} de ${o.userName}?`,
+                      () => updateStatus("orders", o.id, "CANCELED"),
+                      true,
+                      "Sim, Cancelar",
+                    )
+                  }
+                  onCancelOrders={(selected) =>
+                    triggerConfirm(
+                      "Cancelar Pedidos",
+                      `Deseja cancelar ${selected.length} ${selected.length === 1 ? "pedido selecionado" : "pedidos selecionados"}?`,
+                      () => void cancelOrders(selected),
+                      true,
+                      "Sim, Cancelar",
+                    )
+                  }
+                  onDeleteOrder={(o) =>
+                    triggerConfirm(
+                      "Mover pedido para a lixeira",
+                      `O pedido #${o.id.slice(0, 12)} poderá ser restaurado. Pedidos em andamento são protegidos.`,
+                      () => deleteItem("orders", o.id),
+                      true,
+                      "Mover para lixeira",
+                    )
+                  }
+                  onDeleteOrders={(selected) =>
+                    triggerConfirm(
+                      "Mover pedidos para a lixeira",
+                      "Somente pedidos em Aguardando pagamento ou Cancelados serão movidos. Os demais serão preservados.",
+                      () =>
+                        void deleteItems(
+                          "orders",
+                          selected.map((order) => order.id),
+                        ),
+                      true,
+                      "Mover permitidos",
+                    )
+                  }
+                  trashItems={orderTrashItems}
+                  trashBlocked={trashBlocked}
+                  onRestoreTrash={(entry) =>
+                    triggerConfirm(
+                      "Restaurar pedido",
+                      `Deseja restaurar “${entry.label}”?`,
+                      () => void restoreTrashItem(entry),
+                      false,
+                      "Restaurar",
+                    )
+                  }
+                  onDeleteTrashPermanently={(entry) =>
+                    triggerConfirm(
+                      "Excluir pedido definitivamente",
+                      `“${entry.label}” não poderá mais ser recuperado.`,
+                      () => void permanentlyDeleteTrashItem(entry),
+                      true,
+                      "Excluir de vez",
+                    )
+                  }
+                  onEmptyTrash={() =>
+                    triggerConfirm(
+                      "Esvaziar lixeira de pedidos",
+                      `${orderTrashItems.length} pedido(s) serão excluídos definitivamente e não poderão ser restaurados.`,
+                      () => void emptyTrashItems(orderTrashItems),
+                      true,
+                      "Esvaziar lixeira",
+                    )
+                  }
+                />
+              </AdminPanelRoute>
+              <AdminPanelRoute tab="products">
+                <AdminProductsPanel
+                  products={products}
+                  categories={categories}
+                  onDuplicate={handleDuplicateProduct}
+                  onEdit={handleEditProduct}
+                  onDelete={(id) =>
+                    triggerConfirm(
+                      "Excluir Produto",
+                      "Tem certeza que deseja excluir este produto permanentemente?",
+                      () => deleteItem("products", id),
+                      true,
+                    )
+                  }
+                  onBatchDelete={(ids) =>
+                    triggerConfirm(
+                      "Excluir Produtos",
+                      `Tem certeza que deseja excluir ${ids.length} produto(s) permanentemente?`,
+                      () => {
+                        ids.forEach((id) => deleteItem("products", id));
+                      },
+                      true,
+                    )
+                  }
+                  onUpdateStock={handleUpdateStock}
+                  onAddProduct={() => {
+                    resetNewProduct();
+                    setSelectedProduct(null);
+                    setIsEditingProduct(false);
+                    setIsAddingProduct(true);
+                  }}
+                  onMoveToCategory={(ids, categoryId) => {
+                    const name = categories.find((c) => c.id === categoryId)?.name ?? "";
+                    void moveProductsToCategory(ids, categoryId, {
+                      successMessage: `${ids.length} produto(s) movido(s) para ${name}`,
+                    });
+                  }}
+                  onChangeCategory={(id, categoryId) => {
+                    void moveProductsToCategory([id], categoryId);
+                  }}
+                />
+              </AdminPanelRoute>
+              <AdminPanelRoute tab="categories">
+                <AdminCategoriesPanel
+                  categories={categories}
+                  productsCount={countProductsByCategoryId(categories, products)}
+                  assignedProducts={
+                    products.filter((p) => !isProductCategoryPending(categories, p)).length
+                  }
+                  backfillPlan={planCategoryBackfill(categories, products)}
+                  onRunBackfill={runCategoryBackfill}
+                  onAdd={(parentId) => {
+                    setNewCategory({
+                      name: "",
+                      description: "",
+                      image: "",
+                      active: true,
+                      parentId: parentId || "",
+                    });
+                    setIsEditingCategory(false);
+                    setEditingCategoryId(null);
+                    setIsAddingCategory(true);
+                  }}
+                  onEdit={(cat) => {
+                    setNewCategory({
+                      name: cat.name,
+                      description: cat.description || "",
+                      image: cat.image || "",
+                      active: cat.active !== false,
+                      parentId: cat.parentId || "",
+                    });
+                    setEditingCategoryId(cat.id);
+                    setIsEditingCategory(true);
+                    setIsAddingCategory(true);
+                  }}
+                  onDelete={(id) =>
+                    triggerConfirm(
+                      "Excluir categoria",
+                      "Tem certeza? Os produtos não serão removidos, mas ficarão sem uma categoria válida.",
+                      () => deleteItem("categories", id),
+                      true,
+                    )
+                  }
+                  onToggleActive={handleToggleCategoryActive}
+                  onReorder={handleReorderCategory}
+                  onSetCover={(cat) => {
+                    setNewCategory({
+                      name: cat.name,
+                      description: cat.description || "",
+                      image: cat.image || "",
+                      active: cat.active !== false,
+                      parentId: cat.parentId || "",
+                    });
+                    setEditingCategoryId(cat.id);
+                    setIsEditingCategory(true);
+                    setIsAddingCategory(true);
+                  }}
+                />
+              </AdminPanelRoute>
+              <AdminPanelRoute tab="materials">
+                <AdminMaterialsPanel
+                  materials={materials}
+                  onDeleteMaterial={(id) => deleteItem("materials", id)}
+                  onAddMaterial={openMaterialForm}
+                  onEditMaterial={openMaterialEditor}
+                  onToggleStock={(id, current) =>
+                    updateStatus("materials", id, { inStock: !current })
+                  }
+                  onAdjustStock={handleAdjustMaterialStock}
+                />
+              </AdminPanelRoute>
+              <AdminPanelRoute tab="printers">
+                <AdminPrintersPanel
+                  printers={printers}
+                  blocked={printersBlocked}
+                  onAdd={printerAdmin.openNewPrinter}
+                  onEdit={printerAdmin.openEditPrinter}
+                  onSetDefault={printerAdmin.handleSetDefaultPrinter}
+                  onToggleActive={printerAdmin.handleTogglePrinterActive}
+                  onDelete={(printer) =>
+                    triggerConfirm(
+                      "Excluir impressora",
+                      `"${printer.name}" sai do cadastro. Orçamentos já salvos mantêm os valores usados no cálculo.`,
+                      () => printerAdmin.handleDeletePrinter(printer.id),
+                      true,
+                      "Sim, Excluir",
+                    )
+                  }
+                />
+              </AdminPanelRoute>
+              <AdminPanelRoute tab="calculatorTemplates">
+                <AdminCalculatorTemplatesPanel
+                  onEditInCalculator={(template) => openAdminCalculator({ mode: "NEW", template })}
+                />
+              </AdminPanelRoute>
+              <AdminPanelRoute tab="quotes">
+                <AdminQuotesPanel
+                  quotes={filteredQuotes}
+                  onSelectQuote={setSelectedCustomer}
+                  onApproveQuote={(q) => {
+                    if (isQuoteRecord(q)) setQuoteToApprove(q);
+                  }}
+                  onMarkSent={(q) => void handleMarkQuoteSent(q)}
+                  onOpenOrder={(orderId) => {
+                    const found = orders.find((order) => order.id === orderId);
+                    setActiveTab("orders");
+                    if (found) setSelectedOrder(found);
+                  }}
+                  onDeleteQuote={(type, id) =>
+                    triggerConfirm(
+                      "Mover orçamento para a lixeira",
+                      "O orçamento poderá ser restaurado depois. Se houver um pedido em andamento vinculado, a exclusão será bloqueada.",
+                      () => void deleteItem(type, id),
+                      true,
+                      "Mover para lixeira",
+                    )
+                  }
+                  onWhatsApp={(q) =>
+                    handleWhatsAppQuote(
+                      q,
+                      q.total || q.estimatedPrice || 45.9,
+                      undefined,
+                      q.phone,
+                      q.infill,
+                      q.printTime,
+                      q.weight,
+                    )
+                  }
+                  isApprovingQuote={isApprovingQuote}
+                  onCreateManual={() => setManualSaleMode("quote")}
+                  onEditInCalculator={(quote) => openAdminCalculator({ mode: "EDIT", quote })}
+                  onDuplicateInCalculator={(quote) =>
+                    openAdminCalculator({ mode: "DUPLICATE", quote })
+                  }
+                  onPrintClient={(quote) => handlePrintSavedQuote(quote, "CLIENT")}
+                  onPrintProduction={(quote) => handlePrintSavedQuote(quote, "PRODUCTION")}
+                  onPrintClientBatch={(selected) => handlePrintSavedQuotes(selected, "CLIENT")}
+                  onPrintProductionBatch={(selected) =>
+                    handlePrintSavedQuotes(selected, "PRODUCTION")
+                  }
+                  onDeleteQuotes={(selected) =>
+                    triggerConfirm(
+                      "Mover orçamentos para a lixeira",
+                      `${selected.length} orçamento(s) serão movidos. Os vinculados a pedidos em andamento serão preservados.`,
+                      () =>
+                        void deleteItems(
+                          "quotes",
+                          selected.map((quote) => quote.id),
+                        ),
+                      true,
+                      "Mover selecionados",
+                    )
+                  }
+                  trashItems={quoteTrashItems}
+                  trashBlocked={trashBlocked}
+                  onRestoreTrash={(entry) =>
+                    triggerConfirm(
+                      "Restaurar orçamento",
+                      `Deseja restaurar “${entry.label}”?`,
+                      () => void restoreTrashItem(entry),
+                      false,
+                      "Restaurar",
+                    )
+                  }
+                  onDeleteTrashPermanently={(entry) =>
+                    triggerConfirm(
+                      "Excluir orçamento definitivamente",
+                      `“${entry.label}” não poderá mais ser recuperado.`,
+                      () => void permanentlyDeleteTrashItem(entry),
+                      true,
+                      "Excluir de vez",
+                    )
+                  }
+                  onEmptyTrash={() =>
+                    triggerConfirm(
+                      "Esvaziar lixeira de orçamentos",
+                      `${quoteTrashItems.length} orçamento(s) serão excluídos definitivamente e não poderão ser restaurados.`,
+                      () => void emptyTrashItems(quoteTrashItems),
+                      true,
+                      "Esvaziar lixeira",
+                    )
+                  }
+                  hasMore={quotesHasMore}
+                  loadingMore={quotesLoadingMore}
+                  onLoadMore={loadMoreQuotes}
+                />
+              </AdminPanelRoute>
+              <AdminPanelRoute tab="support">
+                <AdminSupportPanel
+                  tickets={tickets}
+                  selectedTicket={selectedCustomer as Ticket | null}
+                  replyText={replyText}
+                  onSelectTicket={(t) => setSelectedCustomer(t)}
+                  onReplyChange={setReplyText}
+                  onSendReply={handleSendReply}
+                  onMarkResolved={(id) => handleUpdateTicket(id, "RESOLVIDO")}
+                  onDeleteTicket={(id) => deleteItem("tickets", id)}
+                />
+              </AdminPanelRoute>
+              <AdminPanelRoute tab="crm">
+                <AdminCRMPanel
+                  customers={filteredCustomers}
+                  orders={orders}
+                  searchTerm={searchTerm}
+                  onSelectCRMUser={setSelectedCRMUser}
+                  onEditCustomer={openCustomerEditor}
+                  onAddCustomer={openNewCustomer}
+                  onExportCSV={exportCustomersToCSV}
+                />
+              </AdminPanelRoute>
+              <AdminPanelRoute tab="faqs">
+                <AdminFAQPanel
+                  faqs={faqs}
+                  onDeleteFAQ={(id) => deleteItem("faqs", id)}
+                  onAddFAQ={() => setIsAddingFAQ(true)}
+                  isAddingFAQ={isAddingFAQ}
+                  newFAQ={newFAQ}
+                  setNewFAQ={setNewFAQ}
+                  onFAQSubmit={handleFAQSubmit}
+                  setIsAddingFAQ={setIsAddingFAQ}
+                />
+              </AdminPanelRoute>
+              <AdminPanelRoute tab="showcase">
+                <AdminShowcasePanel
+                  showcase={showcase}
+                  onDeleteShowcase={(id) => deleteItem("showcase", id)}
+                  onAddShowcase={openNewShowcase}
+                  onEditShowcase={openShowcaseEditor}
+                />
+              </AdminPanelRoute>
+              <AdminPanelRoute tab="coupons">
+                <AdminCouponsPanel
+                  coupons={coupons}
+                  isAdding={isCouponAdding}
+                  form={couponForm}
+                  setForm={setCouponForm}
+                  onOpen={openCouponForm}
+                  onCreate={handleCreateCoupon}
+                  onToggle={handleToggleCoupon}
+                  onDelete={(id) => void deleteItem("coupons", id)}
+                  onClose={() => setCouponAdding(false)}
+                />
+              </AdminPanelRoute>
+              <AdminPanelRoute tab="reviews">
+                <AdminReviewsPanel />
+              </AdminPanelRoute>
+              <AdminPanelRoute tab="logs">
+                <div className="space-y-5">
+                  <div className="inline-flex gap-1 rounded-2xl border border-white/[0.07] bg-white/[0.02] p-1">
+                    <button
+                      onClick={() => setAuditView("errors")}
+                      className={cn(
+                        "rounded-xl px-4 py-2 text-[11px] font-bold uppercase tracking-wide transition-colors",
+                        auditView === "errors"
+                          ? "bg-white/[0.08] text-white"
+                          : "text-white/45 hover:text-white",
+                      )}
+                    >
+                      Relatos de Erro
+                    </button>
+                    <button
+                      onClick={() => setAuditView("audit")}
+                      className={cn(
+                        "rounded-xl px-4 py-2 text-[11px] font-bold uppercase tracking-wide transition-colors",
+                        auditView === "audit"
+                          ? "bg-white/[0.08] text-white"
+                          : "text-white/45 hover:text-white",
+                      )}
+                    >
+                      Ações (Auditoria)
+                    </button>
+                  </div>
+                  {auditView === "errors" ? (
+                    <AdminErrorReportsPanel />
+                  ) : (
+                    <AdminLogsPanel logs={logs} />
+                  )}
+                </div>
+              </AdminPanelRoute>
+              <AdminPanelRoute tab="trash">
+                <AdminTrashPanel
+                  items={trashItems}
+                  blocked={trashBlocked}
+                  onRestore={(entry) =>
+                    triggerConfirm(
+                      "Restaurar item",
+                      `Deseja restaurar “${entry.label}” ao cadastro original?`,
+                      () => void restoreTrashItem(entry),
+                      false,
+                      "Restaurar",
+                    )
+                  }
+                  onDeletePermanently={(entry) =>
+                    triggerConfirm(
+                      "Excluir permanentemente",
+                      `“${entry.label}” não poderá mais ser recuperado.`,
+                      () => void permanentlyDeleteTrashItem(entry),
+                      true,
+                      "Excluir definitivamente",
+                    )
+                  }
+                />
+              </AdminPanelRoute>
+              <AdminPanelRoute tab="settings">
+                <AdminSettingsPanel
+                  globalSettings={globalSettings}
+                  machineConfig={machineConfig}
+                  pricingSettings={pricingSettings}
+                  companyProfile={companyAdmin.companyProfile}
+                  isSavingCompany={companyAdmin.isSavingCompany}
+                  isUploadingLogo={companyAdmin.isUploadingLogo}
+                  printersCount={printers.length}
+                  onUpdateGlobalSettings={setGlobalSettings}
+                  onUpdateMachineConfig={setMachineConfig}
+                  onUpdatePricingSettings={setPricingSettings}
+                  onUpdateCompanyField={companyAdmin.updateCompanyField}
+                  onUpdateCompanyAddress={companyAdmin.updateCompanyAddress}
+                  onSaveGlobalSettings={handleSaveGlobalSettings}
+                  onSaveMachineConfig={handleSaveMachineConfig}
+                  onSavePricingSettings={handleSavePricingSettings}
+                  onSaveCompany={companyAdmin.handleSaveCompany}
+                  onUploadCompanyLogo={companyAdmin.handleUploadLogo}
+                  onOpenPrinters={() => setActiveTab("printers")}
+                  onToggleMaintenance={toggleMaintenance}
+                />
+              </AdminPanelRoute>
+            </AdminPanelRouter>
+          </Suspense>
         </div>
       </main>
 
@@ -1234,12 +1275,15 @@ export default function AdminDashboard() {
       <AnimatePresence>
         {selectedOrder && (
           <AdminOrderDetailModal
-            key="order-detail"
+            key={`order-detail-${selectedOrder.id}`}
             order={selectedOrder}
             editingItems={editingItems}
             editedItems={editedItems}
             onClose={() => setSelectedOrder(null)}
             onChangeStatus={(status) => updateStatus("orders", selectedOrder.id, status)}
+            onRecordPayment={async (input) => {
+              await recordOrderPayment(selectedOrder, input);
+            }}
             onCancelOrder={() =>
               triggerConfirm(
                 "Cancelar Pedido",
@@ -1254,14 +1298,14 @@ export default function AdminDashboard() {
             }
             onDeleteOrder={() =>
               triggerConfirm(
-                "Excluir Pedido",
-                `ATENÇÃO: O pedido #${selectedOrder.id.slice(0, 12)} será permanentemente removido do banco de dados. Esta ação não pode ser desfeita.`,
+                "Mover pedido para a lixeira",
+                `O pedido #${selectedOrder.id.slice(0, 12)} poderá ser restaurado depois. Pedidos pagos, em revisão ou em andamento são protegidos.`,
                 () => {
                   deleteItem("orders", selectedOrder.id);
                   setSelectedOrder(null);
                 },
                 true,
-                "Sim, Excluir Permanentemente",
+                "Mover para lixeira",
               )
             }
             onUpdateTracking={(trackingCode) =>
@@ -1418,13 +1462,11 @@ export default function AdminDashboard() {
                         handleWhatsAppQuote(selectedCustomer, editingQuoteTotal)
                       }
                       onSave={() => handleSaveQuoteSpecifications(selectedCustomer)}
-                      onApprove={() =>
-                        triggerConfirm(
-                          "Aprovar Orçamento",
-                          `Aprovar o orçamento de ${editingQuoteCustomerName || "Cliente"} e faturar gerando o pedido?`,
-                          () => handleApproveQuote(selectedCustomer),
-                        )
-                      }
+                      onApprove={() => {
+                        if (isQuoteRecord(selectedCustomer)) {
+                          setQuoteToApprove(selectedCustomer);
+                        }
+                      }}
                       onDiscard={() =>
                         triggerConfirm(
                           "Descartar Orçamento",
@@ -1576,6 +1618,44 @@ export default function AdminDashboard() {
           key="confirm-dialog"
           state={confirmState}
           onCancel={() => setConfirmState(null)}
+        />
+
+        {/* Quote Approve Modal */}
+        {quoteToApprove && (
+          <AdminQuoteApproveModal
+            key={`approve-${quoteToApprove.id}`}
+            quote={quoteToApprove}
+            overrideTotal={
+              selectedCustomer?.id === quoteToApprove.id ? editingQuoteTotal : undefined
+            }
+            overridePaymentTerms={
+              selectedCustomer?.id === quoteToApprove.id ? editingQuotePaymentTerms : undefined
+            }
+            isApproving={isApprovingQuote}
+            onClose={() => setQuoteToApprove(null)}
+            onConfirm={async (options) => {
+              await handleApproveQuote(quoteToApprove, options);
+              setQuoteToApprove(null);
+            }}
+          />
+        )}
+
+        {/* Command Palette (Ctrl+K) */}
+        <AdminCommandPalette
+          key="command-palette"
+          open={isCommandPaletteOpen}
+          onClose={() => setIsCommandPaletteOpen(false)}
+          onSelectTab={(tab) => setActiveTab(tab)}
+          onOpenCalculator={(calcMode) => openAdminCalculator({ mode: "NEW", calcMode })}
+          onNewOrder={() => setManualSaleMode("order")}
+          onNewQuote={() => setManualSaleMode("quote")}
+          onNewProduct={() => {
+            setActiveTab("products");
+            resetNewProduct();
+            setSelectedProduct(null);
+            setIsEditingProduct(false);
+            setIsAddingProduct(true);
+          }}
         />
       </AnimatePresence>
     </div>

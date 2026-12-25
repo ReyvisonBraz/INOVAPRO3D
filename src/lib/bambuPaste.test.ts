@@ -208,6 +208,14 @@ describe("applyPasteToProject", () => {
     const ids = applied.plates.flatMap((plate) => plate.filaments.map((f) => f.id));
     expect(new Set(ids).size).toBe(ids.length);
   });
+
+  it("emite aviso específico quando material técnico não bate com o estoque", () => {
+    for (const label of ["ABS Preto", "ASA Cinza", "TPU 95A", "PA-CF", "Nylon Natural", "PC"]) {
+      const parsed = parseBambuPaste(`Plate 1\nPrint time: 2h\n${label}: 40g`);
+      const applied = applyPasteToProject(parsed, ctx);
+      expect(applied.warnings.some((w) => w.includes("Material técnico"))).toBe(true);
+    }
+  });
 });
 
 describe("slicerImageExtractionToPasteText", () => {

@@ -185,5 +185,28 @@ describe("buildInventoryForecast", () => {
       material({ id: "branco", name: "PLA Branco", stockGrams: 10 }),
     ]);
     expect(forecast.shortages.map((row) => row.materialId)).toEqual(["branco", "preto"]);
+    expect(forecast.status).toBe("SHORTAGE");
+  });
+
+  it("retorna status UNVERIFIED quando há gramas manuais ou desconhecidas sem falta", () => {
+    const withManual = buildInventoryForecast(project, [
+      material({ id: "preto", name: "PLA Preto", stockGrams: 5000 }),
+    ]);
+    expect(withManual.status).toBe("UNVERIFIED");
+
+    const withUnknown = buildInventoryForecast(project, []);
+    expect(withUnknown.status).toBe("UNVERIFIED");
+  });
+
+  it("retorna status SUFFICIENT quando todo consumo vem do estoque e há saldo", () => {
+    const trackedOnly: CalculatorProject = {
+      name: "Rastreado",
+      outputQuantity: 1,
+      plates: [project.plates[0]],
+    };
+    const forecast = buildInventoryForecast(trackedOnly, [
+      material({ id: "preto", name: "PLA Preto", stockGrams: 1000 }),
+    ]);
+    expect(forecast.status).toBe("SUFFICIENT");
   });
 });

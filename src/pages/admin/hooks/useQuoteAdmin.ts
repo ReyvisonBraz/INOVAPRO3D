@@ -11,9 +11,10 @@ import {
 import { toast } from "sonner";
 import { auth, db } from "../../../services/firebase";
 import type { AdminTabId } from "../../../lib/adminHelpers";
-import type { Customer, Quote, QuoteProductSpec, Ticket } from "../../../types/domain";
+import type { Customer, Order, Quote, QuoteProductSpec, Ticket } from "../../../types/domain";
 import { sanitizeProductSpec } from "../../../lib/calculatorSnapshot";
 import { buildCommercialQuoteMessage } from "../../../lib/quoteMessage";
+import { InsufficientInventoryError, transitionOrderStatus } from "../../../services/inventory";
 
 function normalizeBrazilWhatsApp(rawPhone: string): string {
   const digits = (rawPhone || "").replace(/\D/g, "");
@@ -31,6 +32,13 @@ interface Deps {
   fetchData: () => Promise<void>;
 }
 
+export interface QuoteApprovalOptions {
+  releaseToQueue?: boolean;
+  paymentMode?: "PENDING" | "PARTIAL" | "PAID";
+  paidAmount?: number;
+  paymentTerms?: string;
+}
+
 export interface QuoteApprovalStatus {
   success: boolean;
   orderId?: string;
@@ -40,6 +48,9 @@ export interface QuoteApprovalStatus {
   finalWeight?: number;
   finalPhone?: string;
   finalNotes?: string;
+  productionLabel?: string;
+  financialLabel?: string;
+  financialState?: "PENDING" | "PARTIAL" | "PAID";
 }
 
 function isQuote(record: Quote | Ticket): record is Quote {
@@ -163,6 +174,28 @@ export function useQuoteAdmin({
     [editingQuoteQuantity],
   );
 
+  const handleMarkQuoteSent = useCallback(
+    async (q: Quote | Ticket) => {
+      if (!isQuote(q)) return;
+      if (q.status === "CONVERTED_TO_ORDER" || q.convertedOrderId) return;
+      if (CLOSED_QUOTE_STATUSES.has(q.status || "")) return;
+      try {
+        await updateDoc(doc(db, "quotes", q.id), {
+          status: "SENT_TO_CUSTOMER",
+          updatedAt: serverTimestamp(),
+        });
+        if (selectedCustomer?.id === q.id) {
+          setSelectedCustomer((prev) => (prev ? { ...prev, status: "SENT_TO_CUSTOMER" } : null));
+        }
+        await fetchData();
+        toast.success("Orçamento marcado como enviado ao cliente.");
+      } catch {
+        toast.error("Não foi possível atualizar o status do orçamento.");
+      }
+    },
+    [fetchData, selectedCustomer, setSelectedCustomer],
+  );
+
   const handleWhatsAppQuote = useCallback(
     (
       q: Quote | Ticket,
@@ -197,12 +230,41 @@ export function useQuoteAdmin({
         "_blank",
         "noopener,noreferrer",
       );
+      if (
+        !orderId &&
+        isQuote(q) &&
+        (!q.status || q.status === "PENDING" || q.status === "IN_REVIEW")
+      ) {
+        void (async () => {
+          try {
+            await updateDoc(doc(db, "quotes", q.id), {
+              status: "SENT_TO_CUSTOMER",
+              updatedAt: serverTimestamp(),
+            });
+            if (selectedCustomer?.id === q.id) {
+              setSelectedCustomer((prev) =>
+                prev ? { ...prev, status: "SENT_TO_CUSTOMER" } : null,
+              );
+            }
+            await fetchData();
+          } catch {
+            // Não interrompe o envio via WhatsApp se a atualização de status falhar.
+          }
+        })();
+      }
     },
-    [editingQuotePhone, editingQuoteQuantity, editingQuoteFileName, selectedCustomer],
+    [
+      editingQuotePhone,
+      editingQuoteQuantity,
+      editingQuoteFileName,
+      selectedCustomer,
+      setSelectedCustomer,
+      fetchData,
+    ],
   );
 
   const handleApproveQuote = useCallback(
-    async (quote: Quote | Ticket) => {
+    async (quote: Quote | Ticket, options?: QuoteApprovalOptions) => {
       if (isApprovingQuote) return;
       if (!isQuote(quote)) {
         toast.error("Este registro não é um orçamento válido para conversão.");
@@ -236,6 +298,26 @@ export function useQuoteAdmin({
           return;
         }
 
+        const paymentMode = options?.paymentMode ?? "PENDING";
+        let resolvedPaidAmount = 0;
+        let resolvedPaymentStatus: "NOT_STARTED" | "PENDING" | "APPROVED" = "NOT_STARTED";
+        let financialLabel = "A receber";
+
+        if (paymentMode === "PAID") {
+          resolvedPaidAmount = finalPrice;
+          resolvedPaymentStatus = "APPROVED";
+          financialLabel = "Pago";
+        } else if (paymentMode === "PARTIAL") {
+          const partial = roundMoney(Number(options?.paidAmount) || 0);
+          if (!Number.isFinite(partial) || partial <= 0 || partial >= finalPrice) {
+            toast.error("Informe uma entrada parcial válida (maior que zero e menor que o total).");
+            return;
+          }
+          resolvedPaidAmount = partial;
+          resolvedPaymentStatus = "PENDING";
+          financialLabel = `Parcial (R$ ${partial.toFixed(2).replace(".", ",")})`;
+        }
+
         const finalInfill = isSelected ? editingQuoteInfill : liveQuote.infill || 0;
         const finalTime = isSelected ? editingQuoteTime : liveQuote.printTime || "";
         const finalWeight = isSelected ? editingQuoteWeight : liveQuote.weight || 0;
@@ -252,9 +334,12 @@ export function useQuoteAdmin({
           (isSelected ? editingQuoteCustomerName.trim() : "") || liveQuote.userName || "Cliente";
         const finalCustomerEmail =
           (isSelected ? editingQuoteCustomerEmail.trim() : "") || liveQuote.userEmail || "";
-        const finalPaymentTerms = isSelected
-          ? editingQuotePaymentTerms.trim()
-          : liveQuote.paymentTerms || "";
+        const finalPaymentTerms =
+          options?.paymentTerms !== undefined
+            ? options.paymentTerms.trim()
+            : isSelected
+              ? editingQuotePaymentTerms.trim()
+              : liveQuote.paymentTerms || "";
         const finalValidUntil = isSelected ? editingQuoteValidUntil : liveQuote.validUntil || "";
         const finalShowImage = isSelected
           ? editingQuoteShowImage
@@ -318,8 +403,7 @@ export function useQuoteAdmin({
         const orderRef = doc(collection(db, "orders"));
         const logRef = doc(collection(db, "logs"));
         const batch = writeBatch(db);
-
-        batch.set(orderRef, {
+        const orderPayload = {
           userId: buyerUserId,
           userEmail: finalCustomerEmail,
           userName: finalCustomerName,
@@ -344,13 +428,17 @@ export function useQuoteAdmin({
           ...(finalCustomerNotes ? { notes: finalCustomerNotes } : {}),
           source: "quote",
           total: finalPrice,
-          status: "PENDING_PAYMENT",
-          paymentStatus: "NOT_STARTED",
+          status: "PENDING_PAYMENT" as const,
+          paymentStatus: resolvedPaymentStatus,
+          paidAmount: resolvedPaidAmount,
+          ...(paymentMode === "PAID" ? { paidAt: serverTimestamp() } : {}),
           paymentProvider: "manual",
           quoteId: liveQuote.id,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
-        });
+        };
+
+        batch.set(orderRef, orderPayload);
 
         batch.update(quoteRef, {
           status: "CONVERTED_TO_ORDER",
@@ -376,7 +464,7 @@ export function useQuoteAdmin({
 
         batch.set(logRef, {
           action: "TRANSFORM_QUOTE_TO_ORDER",
-          details: `Orçamento de ${finalCustomerName} convertido em pedido #${orderRef.id}`,
+          details: `Orçamento de ${finalCustomerName} convertido em pedido #${orderRef.id} (${financialLabel}${options?.releaseToQueue ? " · liberar fila" : ""})`,
           adminId: currentAdminUid || null,
           userEmail: finalCustomerEmail,
           quoteId: liveQuote.id,
@@ -385,7 +473,38 @@ export function useQuoteAdmin({
         });
 
         await batch.commit();
-        toast.success("Orçamento aprovado! Pedido criado com pagamento A receber.");
+
+        let productionLabel = "Aguard. liberação";
+        if (options?.releaseToQueue) {
+          try {
+            await transitionOrderStatus(
+              {
+                ...orderPayload,
+                id: orderRef.id,
+                createdAt: undefined,
+                updatedAt: undefined,
+                paidAt: undefined,
+              } as Order,
+              "QUEUE",
+            );
+            productionLabel = "Na fila de produção";
+            toast.success("Orçamento aprovado! Pedido criado na fila de produção.");
+          } catch (err) {
+            if (err instanceof InsufficientInventoryError) {
+              productionLabel = "Aguard. liberação (estoque insuficiente)";
+              toast.warning(
+                "Pedido criado em Aguard. liberação (filamento insuficiente para a fila).",
+                { description: err.shortages.join("; ") },
+              );
+            } else {
+              productionLabel = "Aguard. liberação";
+              toast.warning("Pedido criado, mas não foi possível liberar para a fila agora.");
+            }
+          }
+        } else {
+          toast.success(`Orçamento aprovado! Pedido criado (${financialLabel}).`);
+        }
+
         setApprovalStatus({
           success: true,
           orderId: orderRef.id,
@@ -395,6 +514,9 @@ export function useQuoteAdmin({
           finalWeight,
           finalPhone: finalPhoneClean,
           finalNotes,
+          productionLabel,
+          financialLabel,
+          financialState: paymentMode,
         });
         await fetchData();
       } catch {
@@ -625,6 +747,7 @@ export function useQuoteAdmin({
     approvalStatus,
     setApprovalStatus,
     handleWhatsAppQuote,
+    handleMarkQuoteSent,
     handleApproveQuote,
     handleSaveQuoteSpecifications,
   };

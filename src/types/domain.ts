@@ -172,6 +172,16 @@ export interface Order {
   /** Estorno ou chargeback tiram o pedido do fluxo normal até revisão manual. */
   fulfillmentHold?: boolean;
   fulfillmentHoldReason?: PaymentStatus;
+  paidAmount?: number;
+  paymentTerms?: string;
+  quoteId?: string;
+  documentNumber?: string;
+  costTotalPlanned?: number;
+  calcSnapshot?: import("../lib/calculatorSnapshot").QuoteCalcSnapshot;
+  printerId?: string;
+  printerName?: string;
+  priceTier?: "RETAIL" | "WHOLESALE";
+  notes?: string;
 }
 
 export interface TrashEntry {

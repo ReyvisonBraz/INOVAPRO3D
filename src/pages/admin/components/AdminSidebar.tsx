@@ -7,7 +7,7 @@ import { useAuth } from "../../../contexts/AuthContext";
 
 const MENU_GROUPS = [
   {
-    label: "Vendas",
+    label: "Operação",
     items: [
       { id: "overview", name: "Painel", icon: "TrendingUp" },
       { id: "orders", name: "Pedidos", icon: "Package" },
@@ -15,15 +15,20 @@ const MENU_GROUPS = [
     ],
   },
   {
-    label: "Catálogo",
+    label: "Comercial & Loja",
     items: [
       { id: "categories", name: "Categorias", icon: "Folder" },
       { id: "products", name: "Catálogo", icon: "Printer" },
+      { id: "showcase", name: "Vitrine", icon: "Sparkles" },
+      { id: "coupons", name: "Cupons", icon: "Tag" },
+    ],
+  },
+  {
+    label: "Chão de Fábrica",
+    items: [
       { id: "materials", name: "Materiais", icon: "Box" },
       { id: "printers", name: "Impressoras", icon: "Factory" },
       { id: "calculatorTemplates", name: "Modelos Calc.", icon: "LayoutTemplate" },
-      { id: "showcase", name: "Vitrine", icon: "Sparkles" },
-      { id: "coupons", name: "Cupons", icon: "Tag" },
     ],
   },
   {
@@ -77,6 +82,7 @@ import {
   Star,
   Trash2,
   LayoutTemplate,
+  Calculator,
 } from "lucide-react";
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -104,6 +110,7 @@ interface AdminSidebarProps {
   isOpen: boolean;
   onClose: () => void;
   onSelectTab: (tab: AdminTabId) => void;
+  onOpenCalculator?: () => void;
   onLogout: () => void;
   counts?: Partial<Record<AdminTabId, number>>;
 }
@@ -113,6 +120,7 @@ export function AdminSidebar({
   isOpen,
   onClose,
   onSelectTab,
+  onOpenCalculator,
   onLogout,
   counts = {},
 }: AdminSidebarProps) {
@@ -122,7 +130,7 @@ export function AdminSidebar({
   return (
     <aside
       className={cn(
-        "w-60 border-r border-white/[0.07] bg-[#0c0f15] flex flex-col fixed inset-y-0 z-[70] shadow-2xl shadow-black/20 transition-transform duration-300 ease-out lg:translate-x-0",
+        "fixed inset-y-0 z-[70] flex w-60 flex-col border-r border-white/[0.07] bg-[#0c0f15] shadow-2xl shadow-black/20 transition-transform duration-300 ease-out lg:translate-x-0",
         isOpen ? "translate-x-0" : "-translate-x-full",
       )}
     >
@@ -131,7 +139,7 @@ export function AdminSidebar({
           <BrandMark className="h-7 w-7" />
           <span className="flex items-baseline gap-1.5">
             <span className="text-[13px] font-semibold tracking-tight text-white">INOVAPRO 3D</span>
-            <span className="rounded bg-blue-500/10 px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-wider text-blue-300">
+            <span className="rounded bg-blue-500/10 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-blue-300">
               Admin
             </span>
           </span>
@@ -139,15 +147,16 @@ export function AdminSidebar({
         <button
           onClick={onClose}
           className="rounded-lg p-1.5 text-white/75 hover:bg-white/5 hover:text-white lg:hidden"
+          aria-label="Fechar menu"
         >
-          <X className="w-4 h-4" />
+          <X className="h-4 w-4" />
         </button>
       </div>
 
-      <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4 no-scrollbar">
+      <nav className="no-scrollbar flex-1 space-y-5 overflow-y-auto px-3 py-4">
         {MENU_GROUPS.map((group) => (
           <div key={group.label}>
-            <p className="mb-1.5 px-3 text-[9px] font-semibold uppercase tracking-[0.14em] text-white/85">
+            <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">
               {group.label}
             </p>
             <div className="space-y-0.5">
@@ -156,43 +165,59 @@ export function AdminSidebar({
                 const isActive = activeTab === item.id;
                 const count = counts[item.id];
                 return (
-                  <button
-                    key={item.id}
-                    onClick={() => {
-                      onSelectTab(item.id);
-                      onClose();
-                    }}
-                    className={cn(
-                      "group relative flex h-9 w-full items-center gap-2.5 rounded-lg pl-3 pr-2.5 text-[12px] font-medium transition-colors",
-                      isActive
-                        ? "bg-blue-500/10 text-white ring-1 ring-inset ring-blue-400/10"
-                        : "text-white hover:bg-white/[0.055]",
-                    )}
-                  >
-                    <span
+                  <div key={item.id}>
+                    <button
+                      onClick={() => {
+                        onSelectTab(item.id);
+                        onClose();
+                      }}
                       className={cn(
-                        "absolute left-0 top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-r-full bg-blue-400 transition-opacity",
-                        isActive ? "opacity-100" : "opacity-0",
+                        "group relative flex min-h-10 w-full items-center gap-2.5 rounded-lg pl-3 pr-2.5 text-[13px] font-medium transition-colors",
+                        isActive
+                          ? "bg-blue-500/12 text-white ring-1 ring-inset ring-blue-400/20"
+                          : "text-white/85 hover:bg-white/[0.055] hover:text-white",
                       )}
-                    />
-                    <Icon
-                      className={cn(
-                        "h-4 w-4 shrink-0 transition-colors",
-                        isActive ? "text-blue-300" : "text-white/70 group-hover:text-white",
-                      )}
-                    />
-                    <span className="truncate">{item.name}</span>
-                    {count != null && count > 0 && (
+                    >
                       <span
                         className={cn(
-                          "ml-auto rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums",
-                          isActive ? "bg-primary/20 text-primary" : "bg-white/[0.08] text-white/85",
+                          "absolute left-0 top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-r-full bg-blue-400 transition-opacity",
+                          isActive ? "opacity-100" : "opacity-0",
                         )}
+                      />
+                      <Icon
+                        className={cn(
+                          "h-4 w-4 shrink-0 transition-colors",
+                          isActive ? "text-blue-300" : "text-white/65 group-hover:text-white",
+                        )}
+                      />
+                      <span className="truncate">{item.name}</span>
+                      {count != null && count > 0 && (
+                        <span
+                          className={cn(
+                            "ml-auto rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums",
+                            isActive
+                              ? "bg-primary/25 text-blue-200"
+                              : "bg-white/[0.08] text-white/85",
+                          )}
+                        >
+                          {count}
+                        </span>
+                      )}
+                    </button>
+                    {item.id === "quotes" && onOpenCalculator && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onOpenCalculator();
+                          onClose();
+                        }}
+                        className="mt-1 flex min-h-10 w-full items-center gap-2.5 rounded-lg border border-blue-400/20 bg-blue-500/[0.08] pl-3 pr-2.5 text-[13px] font-semibold text-blue-200 transition-colors hover:border-blue-400/40 hover:bg-blue-500/15 hover:text-white"
                       >
-                        {count}
-                      </span>
+                        <Calculator className="h-4 w-4 shrink-0 text-blue-300" />
+                        <span className="truncate">Calculadora</span>
+                      </button>
                     )}
-                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -202,21 +227,21 @@ export function AdminSidebar({
 
       <div className="border-t border-white/[0.06] p-3">
         <div className="flex items-center gap-3 rounded-xl p-2">
-          <div className="w-9 h-9 rounded-xl bg-primary/12 border border-primary/20 flex items-center justify-center text-xs font-bold text-primary shrink-0">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/12 text-xs font-bold text-primary">
             {avatarLetter}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-[12px] font-semibold text-white truncate">
+            <p className="truncate text-[12px] font-semibold text-white">
               {user?.displayName || user?.email?.split("@")[0] || "Admin"}
             </p>
-            <p className="truncate text-[11px] text-white/85">{user?.email}</p>
+            <p className="truncate text-[11px] text-white/65">{user?.email}</p>
           </div>
           <button
             className="shrink-0 rounded-lg p-2 text-white/70 transition-colors hover:bg-red-500/10 hover:text-red-300"
             onClick={onLogout}
             title="Sair"
           >
-            <LogOut className="w-4 h-4" />
+            <LogOut className="h-4 w-4" />
           </button>
         </div>
       </div>

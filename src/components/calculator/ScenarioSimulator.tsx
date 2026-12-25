@@ -159,8 +159,10 @@ export function ScenarioSimulator({
         </div>
 
         <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
-          {inventory.hasShortage ? (
+          {inventory.status === "SHORTAGE" ? (
             <AlertTriangle className="h-5 w-5 text-amber-300" />
+          ) : inventory.status === "UNVERIFIED" ? (
+            <AlertTriangle className="h-5 w-5 text-sky-300" />
           ) : (
             <Boxes className="h-5 w-5 text-emerald-300" />
           )}
@@ -168,16 +170,26 @@ export function ScenarioSimulator({
             Filamento vs. estoque
           </p>
           <strong
-            className={`mt-1 block text-sm ${inventory.hasShortage ? "text-amber-200" : "text-white"}`}
+            className={`mt-1 block text-sm ${
+              inventory.status === "SHORTAGE"
+                ? "text-amber-200"
+                : inventory.status === "UNVERIFIED"
+                  ? "text-sky-200"
+                  : "text-white"
+            }`}
           >
-            {inventory.hasShortage
+            {inventory.status === "SHORTAGE"
               ? `${inventory.shortages.length} material(is) com falta`
-              : "Estoque suficiente para o previsto"}
+              : inventory.status === "UNVERIFIED"
+                ? "Não verificado no estoque"
+                : "Estoque suficiente para o previsto"}
           </strong>
           <span className="mt-1 block text-xs text-white/45">
-            {inventory.hasShortage
+            {inventory.status === "SHORTAGE"
               ? `Comprar aproximadamente ${inventory.shortages.reduce((sum, item) => sum + item.spoolsMissing, 0).toFixed(1)} rolo(s).`
-              : `${inventory.totalGrams.toFixed(1)} g previstos neste projeto.`}
+              : inventory.status === "UNVERIFIED"
+                ? `${inventory.manualGrams > 0 ? `${inventory.manualGrams.toFixed(1)} g manuais` : ""}${inventory.manualGrams > 0 && inventory.unknownGrams > 0 ? " · " : ""}${inventory.unknownGrams > 0 ? `${inventory.unknownGrams.toFixed(1)} g sem cadastro` : ""}${inventory.manualGrams <= 0 && inventory.unknownGrams <= 0 ? "Nenhum filamento do estoque informado." : ""}`
+                : `${inventory.totalGrams.toFixed(1)} g previstos neste projeto.`}
           </span>
         </div>
       </div>

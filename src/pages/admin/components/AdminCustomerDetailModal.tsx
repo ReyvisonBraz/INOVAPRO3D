@@ -1,3 +1,8 @@
+import {
+  derivePaymentSummary,
+  PRODUCTION_STAGE_COLORS,
+  PRODUCTION_STAGE_LABELS,
+} from "../../../lib/paymentState";
 import { Edit, Plus } from "lucide-react";
 import { motion } from "framer-motion";
 import { Button } from "../../../components/ui/Button";
@@ -77,10 +82,21 @@ export function AdminCustomerDetailModal({
                     </p>
                   </div>
                   <div className="text-center">
-                    <p className="text-[11px] font-black uppercase text-dim mb-1">Status</p>
-                    <span className="text-[9px] font-black uppercase px-3 py-1 bg-white/5 rounded-full border border-white/5">
-                      {order.status}
-                    </span>
+                    <p className="mb-1 text-[11px] font-semibold text-white/50">
+                      Produção / Pagamento
+                    </p>
+                    <div className="flex flex-wrap justify-center gap-1.5">
+                      <span
+                        className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${PRODUCTION_STAGE_COLORS[order.status]}`}
+                      >
+                        {PRODUCTION_STAGE_LABELS[order.status]}
+                      </span>
+                      <span
+                        className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${derivePaymentSummary(order).badgeClassName}`}
+                      >
+                        {derivePaymentSummary(order).shortLabel}
+                      </span>
+                    </div>
                   </div>
                   <div className="text-right">
                     <p className="text-sm font-display font-black text-primary">

@@ -10,11 +10,15 @@ import {
   Copy,
   FileText,
   Factory,
+  Send,
+  ExternalLink,
 } from "lucide-react";
 import { formatBRL } from "../../../lib/pricing";
 import type { FirestoreDate, Quote, Ticket, TrashEntry } from "../../../types/domain";
 import { AdminEmptyState, AdminMetric, AdminSectionHeader } from "./AdminPrimitives";
 import AdminModuleTrash from "./AdminModuleTrash";
+
+type QuotePipelineTab = "ALL" | "SAVED" | "SENT" | "CONVERTED" | "CLOSED";
 
 interface AdminQuotesPanelProps {
   quotes: Quote[];
@@ -22,6 +26,8 @@ interface AdminQuotesPanelProps {
   onApproveQuote: (q: Quote | Ticket) => void;
   onDeleteQuote: (type: string, id: string) => void;
   onWhatsApp?: (q: Quote) => void;
+  onMarkSent?: (q: Quote) => void;
+  onOpenOrder?: (orderId: string) => void;
   isApprovingQuote?: boolean;
   onCreateManual: () => void;
   onEditInCalculator: (q: Quote) => void;
@@ -41,8 +47,10 @@ interface AdminQuotesPanelProps {
   onLoadMore: () => void;
 }
 
+const CLOSED_STATUSES = new Set(["REJECTED", "CANCELED", "DISCARDED"]);
+
 const STATUS_STYLES: Record<string, { label: string; className: string }> = {
-  PENDING: { label: "Pendente", className: "border-amber-400/25 bg-amber-400/10 text-amber-300" },
+  PENDING: { label: "Guardado", className: "border-amber-400/25 bg-amber-400/10 text-amber-300" },
   IN_REVIEW: { label: "Em análise", className: "border-sky-400/25 bg-sky-400/10 text-sky-300" },
   APPROVED: {
     label: "Aprovado",
@@ -57,15 +65,43 @@ const STATUS_STYLES: Record<string, { label: string; className: string }> = {
     className: "border-blue-400/25 bg-blue-400/10 text-blue-300",
   },
   REJECTED: { label: "Recusado", className: "border-red-400/25 bg-red-400/10 text-red-300" },
-  CANCELED: { label: "Cancelado", className: "border-white/15 bg-white/5 text-white/40" },
-  DISCARDED: { label: "Descartado", className: "border-white/15 bg-white/5 text-white/40" },
+  CANCELED: { label: "Cancelado", className: "border-white/15 bg-white/5 text-white/50" },
+  DISCARDED: { label: "Descartado", className: "border-white/15 bg-white/5 text-white/50" },
 };
+
+function matchesPipelineTab(q: Quote, tab: QuotePipelineTab): boolean {
+  if (tab === "ALL") return true;
+  const status = q.status || "PENDING";
+  if (tab === "CONVERTED") return status === "CONVERTED_TO_ORDER" || Boolean(q.convertedOrderId);
+  if (tab === "CLOSED") return CLOSED_STATUSES.has(status);
+  if (q.convertedOrderId || status === "CONVERTED_TO_ORDER") return false;
+  if (tab === "SENT") return status === "SENT_TO_CUSTOMER" || status === "APPROVED";
+  return status === "PENDING" || status === "IN_REVIEW";
+}
+
+function getValidityMeta(q: Quote): { label: string; expired: boolean } | null {
+  if (!q.validUntil) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(q.validUntil.trim());
+  if (!match) return { label: `Val. ${q.validUntil}`, expired: false };
+  const [, year, month, day] = match;
+  const expiryEnd = new Date(Number(year), Number(month) - 1, Number(day), 23, 59, 59, 999);
+  const formatted = `${day}/${month}`;
+  const isOpen =
+    q.status !== "CONVERTED_TO_ORDER" &&
+    !q.convertedOrderId &&
+    !CLOSED_STATUSES.has(q.status || "");
+  const expired = isOpen && expiryEnd.getTime() < Date.now();
+  return {
+    label: expired ? `Vencido ${formatted}` : `Válido até ${formatted}`,
+    expired,
+  };
+}
 
 function StatusBadge({ status }: { status?: string }) {
   const s = STATUS_STYLES[status || "PENDING"] || STATUS_STYLES.PENDING;
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[9px] font-black uppercase tracking-wider ${s.className}`}
+      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${s.className}`}
     >
       {s.label}
     </span>
@@ -84,12 +120,22 @@ function formatPhone(phone?: string): string {
   return phone || "";
 }
 
+const PIPELINE_TABS: Array<{ id: QuotePipelineTab; label: string }> = [
+  { id: "ALL", label: "Todos" },
+  { id: "SAVED", label: "Guardados" },
+  { id: "SENT", label: "Aguardando resposta" },
+  { id: "CONVERTED", label: "Convertidos em pedido" },
+  { id: "CLOSED", label: "Encerrados" },
+];
+
 const AdminQuotesPanel = memo(function AdminQuotesPanel({
   quotes,
   onSelectQuote,
   onApproveQuote,
   onDeleteQuote,
   onWhatsApp,
+  onMarkSent,
+  onOpenOrder,
   isApprovingQuote = false,
   onCreateManual,
   onEditInCalculator,
@@ -110,11 +156,36 @@ const AdminQuotesPanel = memo(function AdminQuotesPanel({
 }: AdminQuotesPanelProps) {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [showTrash, setShowTrash] = useState(false);
-  const selectedQuotes = useMemo(
-    () => quotes.filter((quote) => selectedIds.has(quote.id)),
-    [quotes, selectedIds],
+  const [pipelineTab, setPipelineTab] = useState<QuotePipelineTab>("ALL");
+
+  const tabCounts = useMemo(() => {
+    const counts: Record<QuotePipelineTab, number> = {
+      ALL: quotes.length,
+      SAVED: 0,
+      SENT: 0,
+      CONVERTED: 0,
+      CLOSED: 0,
+    };
+    for (const q of quotes) {
+      if (matchesPipelineTab(q, "CONVERTED")) counts.CONVERTED += 1;
+      else if (matchesPipelineTab(q, "CLOSED")) counts.CLOSED += 1;
+      else if (matchesPipelineTab(q, "SENT")) counts.SENT += 1;
+      else counts.SAVED += 1;
+    }
+    return counts;
+  }, [quotes]);
+
+  const visibleQuotes = useMemo(
+    () => quotes.filter((quote) => matchesPipelineTab(quote, pipelineTab)),
+    [quotes, pipelineTab],
   );
-  const allSelected = quotes.length > 0 && quotes.every((quote) => selectedIds.has(quote.id));
+
+  const selectedQuotes = useMemo(
+    () => visibleQuotes.filter((quote) => selectedIds.has(quote.id)),
+    [visibleQuotes, selectedIds],
+  );
+  const allSelected =
+    visibleQuotes.length > 0 && visibleQuotes.every((quote) => selectedIds.has(quote.id));
 
   const toggleQuote = (id: string) => {
     setSelectedIds((current) => {
@@ -125,9 +196,18 @@ const AdminQuotesPanel = memo(function AdminQuotesPanel({
     });
   };
 
-  const pending = quotes.filter(
-    (q) => !q.status || q.status === "PENDING" || q.status === "IN_REVIEW",
-  ).length;
+  const openAmount = useMemo(
+    () =>
+      quotes
+        .filter(
+          (quote) =>
+            !quote.convertedOrderId &&
+            quote.status !== "CONVERTED_TO_ORDER" &&
+            !CLOSED_STATUSES.has(quote.status || ""),
+        )
+        .reduce((sum, quote) => sum + (quote.total || quote.estimatedPrice || 0), 0),
+    [quotes],
+  );
 
   return (
     <motion.div
@@ -140,19 +220,19 @@ const AdminQuotesPanel = memo(function AdminQuotesPanel({
       <AdminSectionHeader
         eyebrow="Vendas"
         title="Orçamentos"
-        description="Analise solicitações, envie propostas e converta aprovações em pedidos."
+        description="Funil comercial completo: guarde propostas, acompanhe envios e converta aprovações em pedidos."
         actions={
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => setShowTrash((current) => !current)}
-              className={`inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-[11px] font-semibold transition ${showTrash ? "border-red-400/30 bg-red-500/15 text-red-200" : "border-white/10 bg-white/[0.04] text-white/60 hover:text-white"}`}
+              className={`inline-flex h-10 items-center gap-2 rounded-lg border px-3 text-xs font-semibold transition ${showTrash ? "border-red-400/30 bg-red-500/15 text-red-200" : "border-white/10 bg-white/[0.04] text-white/70 hover:text-white"}`}
             >
               <Trash2 className="h-3.5 w-3.5" /> Lixeira ({trashItems.length})
             </button>
             <button
               onClick={onCreateManual}
-              className="h-9 rounded-lg bg-primary px-3 text-[11px] font-semibold text-white transition hover:bg-primary-dark"
+              className="h-10 rounded-lg bg-primary px-3.5 text-xs font-semibold text-white transition hover:bg-primary-dark"
             >
               Novo orçamento
             </button>
@@ -172,23 +252,44 @@ const AdminQuotesPanel = memo(function AdminQuotesPanel({
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <AdminMetric label="Total" value={quotes.length} />
         <AdminMetric
-          label="Aguardando análise"
-          value={pending}
-          tone={pending ? "warning" : "default"}
+          label="Guardados / análise"
+          value={tabCounts.SAVED}
+          tone={tabCounts.SAVED ? "warning" : "default"}
         />
-        <AdminMetric
-          label="Convertidos"
-          value={quotes.filter((quote) => quote.status === "CONVERTED_TO_ORDER").length}
-          tone="success"
-        />
-        <AdminMetric
-          label="Valor em aberto"
-          value={formatBRL(
-            quotes
-              .filter((quote) => quote.status === "PENDING" || quote.status === "IN_REVIEW")
-              .reduce((sum, quote) => sum + (quote.total || quote.estimatedPrice || 0), 0),
-          )}
-        />
+        <AdminMetric label="Convertidos" value={tabCounts.CONVERTED} tone="success" />
+        <AdminMetric label="Propostas em aberto" value={formatBRL(openAmount)} />
+      </div>
+
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Funil de orçamentos">
+        {PIPELINE_TABS.map((tab) => {
+          const active = pipelineTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => {
+                setPipelineTab(tab.id);
+                setSelectedIds(new Set());
+              }}
+              className={`inline-flex min-h-10 items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition ${
+                active
+                  ? "border-blue-400/40 bg-blue-500/15 text-white"
+                  : "border-white/10 bg-white/[0.03] text-white/65 hover:border-white/20 hover:text-white"
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
+                  active ? "bg-blue-400/20 text-blue-200" : "bg-white/[0.08] text-white/70"
+                }`}
+              >
+                {tabCounts[tab.id]}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {selectedQuotes.length > 0 && (
@@ -227,7 +328,7 @@ const AdminQuotesPanel = memo(function AdminQuotesPanel({
           <button
             type="button"
             onClick={() => setSelectedIds(new Set())}
-            className="h-9 rounded-lg px-2 text-[11px] text-white/50 hover:text-white"
+            className="h-9 rounded-lg px-2 text-[11px] text-white/60 hover:text-white"
           >
             Limpar
           </button>
@@ -235,7 +336,7 @@ const AdminQuotesPanel = memo(function AdminQuotesPanel({
       )}
 
       <div className="admin-table-wrap overflow-x-auto no-scrollbar">
-        <table className="admin-table min-w-[880px]">
+        <table className="admin-table min-w-[920px]">
           <thead>
             <tr>
               <th className="w-10">
@@ -245,7 +346,7 @@ const AdminQuotesPanel = memo(function AdminQuotesPanel({
                   checked={allSelected}
                   onChange={() =>
                     setSelectedIds(
-                      allSelected ? new Set() : new Set(quotes.map((quote) => quote.id)),
+                      allSelected ? new Set() : new Set(visibleQuotes.map((quote) => quote.id)),
                     )
                   }
                   className="h-4 w-4 accent-blue-500"
@@ -255,17 +356,27 @@ const AdminQuotesPanel = memo(function AdminQuotesPanel({
               <th>Cliente</th>
               <th>Material</th>
               <th className="text-right">Preço</th>
-              <th className="text-center">Status</th>
+              <th className="text-center">Status / Validade</th>
               <th className="text-center">Data</th>
-              <th className="sticky right-0 z-10 min-w-[210px] bg-[#11141b] text-right shadow-[-12px_0_20px_rgba(0,0,0,0.22)]">
+              <th className="sticky right-0 z-10 min-w-[230px] bg-[#11141b] text-right shadow-[-12px_0_20px_rgba(0,0,0,0.22)]">
                 Ações
               </th>
             </tr>
           </thead>
           <tbody>
-            {quotes.map((q) => {
+            {visibleQuotes.map((q) => {
               const price = q.total || q.estimatedPrice || 0;
               const phoneClean = (q.phone || "").replace(/\D/g, "");
+              const validity = getValidityMeta(q);
+              const isConverted = q.status === "CONVERTED_TO_ORDER" || Boolean(q.convertedOrderId);
+              const isClosed = CLOSED_STATUSES.has(q.status || "");
+              const canMarkSent =
+                Boolean(onMarkSent) &&
+                !isConverted &&
+                !isClosed &&
+                q.status !== "SENT_TO_CUSTOMER" &&
+                q.status !== "APPROVED";
+              const canApprove = !isConverted && !isClosed;
               return (
                 <tr key={q.id}>
                   <td>
@@ -280,22 +391,22 @@ const AdminQuotesPanel = memo(function AdminQuotesPanel({
                   {/* PEÇA + THUMBNAIL */}
                   <td>
                     <div className="flex items-center gap-3">
-                      <div className="h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-white/[0.03] flex items-center justify-center">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-white/[0.03]">
                         {q.imageUrl ? (
                           <img src={q.imageUrl} alt="" className="h-full w-full object-cover" />
                         ) : (
-                          <ImageIcon className="h-4 w-4 text-white/20" />
+                          <ImageIcon className="h-4 w-4 text-white/25" />
                         )}
                       </div>
                       <div className="min-w-0">
-                        <p className="truncate max-w-[180px] text-sm font-bold text-white/90">
+                        <p className="max-w-[180px] truncate text-sm font-bold text-white/90">
                           {q.fileName}
                         </p>
-                        <p className="flex items-center gap-1 font-mono text-[10px] text-white/30">
+                        <p className="flex items-center gap-1 font-mono text-[11px] text-white/45">
                           #{q.id.slice(0, 8)}
                           {q.source === "calculator" && (
-                            <span className="inline-flex items-center gap-0.5 rounded-full bg-primary/10 px-1.5 py-px text-[8px] font-black uppercase tracking-wide text-primary">
-                              <Calculator className="h-2 w-2" /> calc
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-primary/10 px-1.5 py-px text-[9px] font-bold uppercase tracking-wide text-primary">
+                              <Calculator className="h-2.5 w-2.5" /> calc
                             </span>
                           )}
                         </p>
@@ -305,38 +416,61 @@ const AdminQuotesPanel = memo(function AdminQuotesPanel({
 
                   {/* CLIENTE + TELEFONE */}
                   <td>
-                    <p className="text-xs font-semibold text-white/70">{q.userName || "—"}</p>
+                    <p className="text-xs font-semibold text-white/80">{q.userName || "—"}</p>
                     {q.phone && (
-                      <p className="font-mono text-[11px] text-white/35">{formatPhone(q.phone)}</p>
+                      <p className="font-mono text-[11px] text-white/45">{formatPhone(q.phone)}</p>
                     )}
                   </td>
 
                   {/* MATERIAL */}
-                  <td className="text-xs font-medium text-white/50">{q.materialId || "—"}</td>
+                  <td className="text-xs font-medium text-white/60">{q.materialId || "—"}</td>
 
                   {/* PREÇO */}
                   <td className="text-right">
-                    <p className="font-mono text-sm font-black text-white">{formatBRL(price)}</p>
+                    <p className="font-mono text-sm font-black tabular-nums text-white">
+                      {formatBRL(price)}
+                    </p>
                     {q.quantity && q.quantity > 1 && q.unitPrice ? (
-                      <p className="font-mono text-[10px] text-white/30">
+                      <p className="font-mono text-[11px] text-white/45">
                         {formatBRL(q.unitPrice)} / un · {q.quantity}x
                       </p>
                     ) : null}
                   </td>
 
-                  {/* STATUS */}
+                  {/* STATUS + VALIDADE */}
                   <td className="text-center">
-                    <StatusBadge status={q.status} />
+                    <div className="flex flex-col items-center gap-1">
+                      <StatusBadge status={q.status} />
+                      {validity && (
+                        <span
+                          className={`text-[10px] font-semibold ${
+                            validity.expired ? "text-red-300" : "text-white/50"
+                          }`}
+                        >
+                          {validity.label}
+                        </span>
+                      )}
+                    </div>
                   </td>
 
                   {/* DATA */}
-                  <td className="text-center font-mono text-[11px] text-white/40">
+                  <td className="text-center font-mono text-[11px] text-white/50">
                     {formatDate(q.createdAt)}
                   </td>
 
                   {/* AÇÕES */}
                   <td className="sticky right-0 z-[5] bg-[#11141b] text-right shadow-[-12px_0_20px_rgba(0,0,0,0.22)]">
-                    <div className="ml-auto flex max-w-[210px] flex-wrap items-center justify-end gap-1.5">
+                    <div className="ml-auto flex max-w-[240px] flex-wrap items-center justify-end gap-1.5">
+                      {isConverted && q.convertedOrderId && onOpenOrder && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenOrder(q.convertedOrderId!)}
+                          title="Abrir pedido vinculado"
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-blue-400/25 bg-blue-500/10 px-2.5 text-[11px] font-semibold text-blue-200 transition hover:bg-blue-500 hover:text-white"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" /> Ver pedido
+                        </button>
+                      )}
                       {(q.calcSnapshot || q.calculationProject || q.source === "calculator") && (
                         <>
                           <button
@@ -358,7 +492,7 @@ const AdminQuotesPanel = memo(function AdminQuotesPanel({
                       <button
                         onClick={() => onPrintClient(q)}
                         title="Imprimir proposta do cliente"
-                        className="grid h-8 w-8 place-items-center rounded-lg bg-white/[0.035] text-white/50 transition hover:bg-white/[0.1] hover:text-white"
+                        className="grid h-8 w-8 place-items-center rounded-lg bg-white/[0.04] text-white/60 transition hover:bg-white/[0.1] hover:text-white"
                       >
                         <FileText className="h-4 w-4" />
                       </button>
@@ -369,50 +503,64 @@ const AdminQuotesPanel = memo(function AdminQuotesPanel({
                       >
                         <Factory className="h-4 w-4" />
                       </button>
+                      {canMarkSent && (
+                        <button
+                          type="button"
+                          onClick={() => onMarkSent?.(q)}
+                          title="Marcar enviado ao cliente"
+                          className="grid h-8 w-8 place-items-center rounded-lg bg-cyan-500/10 text-cyan-300 transition hover:bg-cyan-500 hover:text-white"
+                        >
+                          <Send className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                       {onWhatsApp && phoneClean && (
                         <button
                           onClick={() => onWhatsApp(q)}
                           title="Enviar orçamento por WhatsApp"
                           className="grid h-8 w-8 place-items-center rounded-lg bg-[#25D366]/10 text-[#25D366] transition hover:bg-[#25D366] hover:text-black"
                         >
-                          <Smartphone className="w-4 h-4" />
+                          <Smartphone className="h-4 w-4" />
                         </button>
                       )}
                       <button
                         onClick={() => onSelectQuote(q)}
                         title="Visualizar e editar orçamento"
-                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary/12 px-2.5 text-[10px] font-black uppercase tracking-wide text-blue-300 transition hover:bg-primary hover:text-white"
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary/12 px-2.5 text-[11px] font-bold text-blue-300 transition hover:bg-primary hover:text-white"
                       >
                         <PencilLine className="h-3.5 w-3.5" /> Editar
                       </button>
-                      {q.status !== "APPROVED" && q.status !== "CONVERTED_TO_ORDER" && (
+                      {canApprove && (
                         <button
                           onClick={() => onApproveQuote(q)}
                           disabled={isApprovingQuote}
-                          title="Aprovar e faturar"
+                          title="Aprovar e criar pedido"
                           className="grid h-8 w-8 place-items-center rounded-lg bg-emerald-500/10 text-emerald-300 transition hover:bg-emerald-500 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
                         >
-                          <CheckCircle className="w-4 h-4" />
+                          <CheckCircle className="h-4 w-4" />
                         </button>
                       )}
                       <button
                         onClick={() => onDeleteQuote("quotes", q.id)}
-                        title="Excluir orçamento"
+                        title="Mover orçamento para lixeira"
                         className="grid h-8 w-8 place-items-center rounded-lg bg-red-500/10 text-red-300 transition hover:bg-red-500 hover:text-white"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Trash2 className="h-4 w-4" />
                       </button>
                     </div>
                   </td>
                 </tr>
               );
             })}
-            {quotes.length === 0 && (
+            {visibleQuotes.length === 0 && (
               <tr>
                 <td colSpan={8} className="p-0">
                   <AdminEmptyState
-                    title="Nenhum orçamento encontrado"
-                    description="Novas solicitações e propostas manuais aparecerão aqui."
+                    title="Nenhum orçamento nesta etapa"
+                    description={
+                      pipelineTab === "ALL"
+                        ? "Novas solicitações e propostas manuais aparecerão aqui."
+                        : "Alterne a aba do funil ou crie um novo orçamento."
+                    }
                   />
                 </td>
               </tr>
@@ -426,7 +574,7 @@ const AdminQuotesPanel = memo(function AdminQuotesPanel({
             type="button"
             onClick={onLoadMore}
             disabled={loadingMore}
-            className="h-10 rounded-xl border border-white/10 bg-white/[0.035] px-5 text-[11px] font-bold text-white/60 transition hover:border-white/20 hover:text-white disabled:cursor-wait disabled:opacity-50"
+            className="h-10 rounded-xl border border-white/10 bg-white/[0.035] px-5 text-xs font-bold text-white/70 transition hover:border-white/20 hover:text-white disabled:cursor-wait disabled:opacity-50"
           >
             {loadingMore ? "Carregando..." : "Carregar mais orçamentos"}
           </button>

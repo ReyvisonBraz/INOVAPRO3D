@@ -49,9 +49,22 @@ export function AdminQuoteApprovalSuccess({
           Protocolo do pedido:{" "}
           <strong className="text-primary font-mono text-sm">#{shortProtocol}</strong>
         </p>
-        <p className="mt-2 inline-flex items-center rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs font-semibold text-amber-300">
-          Pagamento: A receber (aguardando confirmação)
-        </p>
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+          <span className="inline-flex items-center rounded-full border border-blue-400/30 bg-blue-500/10 px-3 py-1 text-xs font-semibold text-blue-200">
+            Produção: {approvalStatus.productionLabel || "Aguard. liberação"}
+          </span>
+          <span
+            className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold ${
+              approvalStatus.financialState === "PAID"
+                ? "border-emerald-400/30 bg-emerald-500/10 text-emerald-300"
+                : approvalStatus.financialState === "PARTIAL"
+                  ? "border-sky-400/30 bg-sky-500/10 text-sky-300"
+                  : "border-amber-400/30 bg-amber-400/10 text-amber-300"
+            }`}
+          >
+            Pagamento: {approvalStatus.financialLabel || "A receber"}
+          </span>
+        </div>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-xl mx-auto text-left">
         <div className="p-6 bg-white/[0.02] border border-white/10 rounded-3xl space-y-4">
@@ -99,8 +112,9 @@ export function AdminQuoteApprovalSuccess({
               </h4>
             </div>
             <p className="text-xs text-white/60 leading-relaxed">
-              Este pedido ainda não foi marcado como pago. Combine o recebimento ou gere a cobrança
-              real diretamente na aba Pedidos.
+              {approvalStatus.financialState === "PAID"
+                ? "Pagamento confirmado no registro do pedido. Acompanhe a fila de produção na aba Pedidos."
+                : "Você pode registrar entradas, confirmar recebimento integral ou avançar a produção diretamente na aba Pedidos."}
             </p>
           </div>
           <button
