@@ -84,7 +84,7 @@ export function PushBell() {
         aria-label={title}
         title={title}
         className={cn(
-          "relative rounded-2xl border border-white/10 bg-white/[0.06] p-2.5 transition-colors hover:bg-white/10",
+          "relative flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-surface-card transition-colors hover:border-border-strong hover:bg-surface-elevated",
           status === "default" && "sp_notify_prompt",
         )}
       >
@@ -94,16 +94,15 @@ export function PushBell() {
             status === "subscribed"
               ? "text-primary"
               : status === "blocked"
-                ? "text-white/40"
-                : "text-white",
+                ? "text-dim"
+                : "text-foreground",
           )}
         />
         {status === "subscribed" && (
-          <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#020617] bg-emerald-400" />
+          <span className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full border-2 border-surface-card bg-emerald-500" />
         )}
         {nudge && (
-          <span className="absolute -right-0.5 -top-0.5 flex h-2.5 w-2.5">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75" />
+          <span className="absolute right-1.5 top-1.5 flex h-2.5 w-2.5">
             <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-primary" />
           </span>
         )}
@@ -118,14 +117,14 @@ export function PushBell() {
             transition={{ duration: 0.15 }}
             className="absolute right-0 top-full z-50 mt-2 w-64 origin-top-right"
           >
-            <div className="rounded-2xl border border-white/10 bg-[#0c0d14] p-3 shadow-xl shadow-black/50 backdrop-blur-2xl">
+            <div className="rounded-2xl border border-border bg-surface-card p-3.5 text-foreground shadow-xl">
               {status === "subscribed" ? (
                 <>
-                  <div className="mb-2 flex items-center gap-2 px-2 py-2 text-[11px] font-bold uppercase tracking-widest text-emerald-400">
+                  <div className="mb-2 flex items-center gap-2 px-1 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
                     <Check className="h-4 w-4" />
                     Notificações ativas
                   </div>
-                  <p className="mb-3 px-2 text-[11px] leading-relaxed text-white/45">
+                  <p className="mb-3 px-1 text-xs leading-relaxed text-secondary">
                     Você recebe novidades, cupons e o status dos seus pedidos.
                   </p>
                   <button
@@ -134,7 +133,7 @@ export function PushBell() {
                       void unsubscribe();
                       setOpen(false);
                     }}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-500/15 bg-red-500/5 px-4 py-2.5 text-[10px] font-black uppercase tracking-widest text-red-400 transition-colors hover:bg-red-500/10"
+                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-red-500/20 bg-red-500/10 px-4 text-xs font-semibold text-red-700 transition-colors hover:bg-red-500/15 dark:text-red-300"
                   >
                     <BellOff className="h-4 w-4" />
                     Desativar notificações
@@ -142,13 +141,13 @@ export function PushBell() {
                 </>
               ) : (
                 <>
-                  <div className="mb-2 flex items-center gap-2 px-2 py-2 text-[11px] font-bold uppercase tracking-widest text-white/60">
-                    <BellOff className="h-4 w-4" />
+                  <div className="mb-2 flex items-center gap-2 px-1 py-1 text-xs font-semibold text-foreground">
+                    <BellOff className="h-4 w-4 text-dim" />
                     Notificações bloqueadas
                   </div>
-                  <p className="px-2 text-[11px] leading-relaxed text-white/45">
-                    Você bloqueou as notificações no navegador. Para reativar, clique no cadeado 🔒
-                    ao lado do endereço, vá em <b>Notificações</b> → <b>Permitir</b> e recarregue a
+                  <p className="px-1 text-xs leading-relaxed text-secondary">
+                    Você bloqueou as notificações no navegador. Para reativar, clique no cadeado ao
+                    lado do endereço, vá em <b>Notificações</b> → <b>Permitir</b> e recarregue a
                     página.
                   </p>
                 </>

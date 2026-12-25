@@ -55,33 +55,28 @@ export function PixPaymentStep({
   }
 
   return (
-    <div className="space-y-8">
-      <section className="space-y-6">
+    <div className="space-y-6">
+      <section className="space-y-5">
         <SectionTitle label="Pagamento por Pix" />
-        <div className="rounded-2xl border-2 border-primary bg-primary/10 p-6">
+        <div className="rounded-2xl border-2 border-primary bg-primary/8 p-5">
           <div className="mb-2 flex items-center gap-3">
             <QrCode className="h-6 w-6 text-primary" />
-            <span className="text-lg font-black uppercase">Pix</span>
+            <span className="font-display text-lg font-bold text-foreground">Pix</span>
           </div>
-          <p className="text-xs text-white/50">
+          <p className="text-xs leading-relaxed text-secondary">
             Aprovação rápida. Escaneie o QR Code ou copie o código no aplicativo do seu banco.
           </p>
         </div>
         {error && <PixErrorBanner message={error} />}
       </section>
-      <div className="flex flex-col gap-4 sm:flex-row">
-        <Button
-          variant="outline"
-          className="h-16 flex-1 rounded-2xl border-white/10 text-sm font-black uppercase tracking-widest"
-          onClick={onBack}
-        >
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <Button variant="outline" className="min-h-13 flex-1 rounded-xl" onClick={onBack}>
           Voltar
         </Button>
         <Button
-          isShimmer
           size="lg"
           loading={loading}
-          className="h-16 flex-[2] gap-4 rounded-2xl font-display text-lg font-black uppercase tracking-tight"
+          className="min-h-13 flex-[2] gap-2 rounded-xl"
           onClick={onGenerate}
         >
           Gerar Pix <ArrowRight className="h-5 w-5" />
@@ -91,11 +86,6 @@ export function PixPaymentStep({
   );
 }
 
-/**
- * Cobrança gerada e aguardando pagamento. O vencimento vem do servidor; a tela
- * apenas o apresenta e bloqueia as ações quando o prazo termina, para ninguém
- * pagar um código que o provedor já recusa.
- */
 type BlockedReason = "expired" | "rejected" | "canceled";
 
 const BLOCKED_COPY: Record<BlockedReason, { title: string; description: string }> = {
@@ -113,7 +103,6 @@ const BLOCKED_COPY: Record<BlockedReason, { title: string; description: string }
   },
 };
 
-/** Traduz o status confirmado pelo webhook para o mesmo bloqueio visual do vencimento local. */
 function blockedReasonFor(remoteStatus: PaymentStatus | null): BlockedReason | null {
   switch (remoteStatus) {
     case "EXPIRED":
@@ -148,24 +137,22 @@ function PixPaymentPending({
 }) {
   const remainingMs = useTimeRemaining(payment.expiresAt);
   const localExpired = remainingMs !== null && remainingMs <= 0;
-  // O relógio local decide primeiro; se o webhook confirmar antes disso
-  // (relógio do provedor sempre manda), o bloqueio aparece na hora.
   const blockedReason = localExpired ? "expired" : blockedReasonFor(remoteStatus);
 
   return (
-    <section className="space-y-6">
+    <section className="space-y-5">
       <SectionTitle label="Pagamento Pix" />
-      <div className="space-y-6 rounded-2xl border border-white/5 bg-white/[0.02] p-6">
+      <div className="space-y-5 rounded-2xl border border-border bg-surface-card p-6">
         {blockedReason ? (
           <div className="space-y-4 text-center">
-            <p className="text-sm font-black uppercase tracking-widest text-white/70">
+            <p className="font-display text-base font-bold text-foreground">
               {BLOCKED_COPY[blockedReason].title}
             </p>
-            <p className="text-xs text-white/50">{BLOCKED_COPY[blockedReason].description}</p>
+            <p className="text-xs text-secondary">{BLOCKED_COPY[blockedReason].description}</p>
             {error && <PixErrorBanner message={error} />}
             <Button
               loading={loading}
-              className="h-12 w-full gap-2 rounded-xl text-xs font-black uppercase tracking-widest"
+              className="min-h-12 w-full gap-2 rounded-xl"
               onClick={onGenerate}
             >
               <RefreshCw className="h-4 w-4" /> Gerar novo código Pix
@@ -178,24 +165,22 @@ function PixPaymentPending({
                 <img
                   src={`data:image/png;base64,${payment.qrCodeBase64}`}
                   alt="QR Code Pix"
-                  className="h-48 w-48 rounded-xl bg-white p-2"
+                  className="h-48 w-48 rounded-xl border border-border bg-white p-2"
                 />
               )}
-              <p className="text-center text-sm text-white/60">
+              <p className="text-center text-sm text-secondary">
                 Escaneie o QR Code com o aplicativo do seu banco.
               </p>
             </div>
 
-            <div className="space-y-3">
-              <p className="text-xs font-black uppercase tracking-widest text-white/40">
-                Ou copie o código Pix:
-              </p>
-              <div className="max-h-24 overflow-y-auto break-all rounded-xl border border-white/5 bg-black/40 p-3 font-mono text-xs text-white/60">
+            <div className="space-y-2.5">
+              <p className="text-xs font-semibold text-dim">Ou copie o código Pix:</p>
+              <div className="max-h-24 overflow-y-auto break-all rounded-xl border border-border bg-surface p-3 font-mono text-xs text-foreground">
                 {payment.pixCode}
               </div>
               <Button
                 variant="outline"
-                className="h-12 w-full gap-2 rounded-xl border-white/10 text-xs font-black uppercase tracking-widest"
+                className="min-h-12 w-full gap-2 rounded-xl"
                 onClick={onCopy}
               >
                 <Copy className="h-4 w-4" /> Copiar código Pix
@@ -207,28 +192,20 @@ function PixPaymentPending({
           </>
         )}
       </div>
-      <Button
-        className="h-14 w-full rounded-2xl text-sm font-black uppercase tracking-widest"
-        onClick={onTrackOrder}
-      >
+      <Button className="min-h-13 w-full rounded-xl" onClick={onTrackOrder}>
         Acompanhar pedido
       </Button>
     </section>
   );
 }
 
-/**
- * Confirma para a pessoa que a tela está escutando o pagamento, e avisa sem
- * alarmar quando a confirmação em tempo real está se recuperando — a compra
- * continua válida, só a atualização automática está momentaneamente lenta.
- */
 function PixWaitingIndicator({ connectionUnstable }: { connectionUnstable: boolean }) {
   if (connectionUnstable) {
     return (
       <p
         role="status"
         aria-live="polite"
-        className="flex items-center justify-center gap-2 border-t border-white/5 pt-4 text-center text-xs text-amber-400/80"
+        className="flex items-center justify-center gap-2 border-t border-border pt-4 text-center text-xs text-amber-700 dark:text-amber-300"
       >
         <WifiOff className="h-3.5 w-3.5" /> Reconectando para confirmar o pagamento automaticamente…
       </p>
@@ -239,35 +216,27 @@ function PixWaitingIndicator({ connectionUnstable }: { connectionUnstable: boole
     <p
       role="status"
       aria-live="polite"
-      className="flex items-center justify-center gap-2 border-t border-white/5 pt-4 text-center text-xs text-white/50"
+      className="flex items-center justify-center gap-2 border-t border-border pt-4 text-center text-xs text-secondary"
     >
-      <span className="relative flex h-2 w-2">
-        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary/60" />
-        <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
-      </span>
+      <span className="h-2 w-2 rounded-full bg-primary" />
       Aguardando confirmação do pagamento…
     </p>
   );
 }
 
-/**
- * Estado de erro persistente (não um toast que some sozinho): a pessoa pode
- * ler a causa com calma antes de decidir tentar de novo. Some assim que uma
- * nova tentativa começa, porque `resetPayment()` limpa o erro na origem.
- */
 function PixErrorBanner({ message }: { message: string }) {
   return (
     <div
       role="alert"
-      className="flex items-start gap-3 rounded-2xl border border-red-500/20 bg-red-500/[0.06] p-4 text-left"
+      className="flex items-start gap-3 rounded-2xl border border-red-500/25 bg-red-500/10 p-4 text-left"
     >
-      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
+      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
       <div className="space-y-1">
-        <p className="text-xs font-black uppercase tracking-widest text-red-300">
+        <p className="text-xs font-bold text-red-800 dark:text-red-300">
           Não foi possível gerar o Pix
         </p>
-        <p className="text-xs text-white/60">{message}</p>
-        <p className="text-[11px] text-white/40">Nenhuma cobrança foi feita.</p>
+        <p className="text-xs text-foreground">{message}</p>
+        <p className="text-xs text-secondary">Nenhuma cobrança foi feita.</p>
       </div>
     </div>
   );
@@ -277,13 +246,12 @@ function PixCountdown({ remainingMs }: { remainingMs: number }) {
   return (
     <p
       role="timer"
-      // Anunciar a cada segundo tornaria a tela ilegível em leitor de tela; o
-      // valor por extenso é lido quando a pessoa navega até o contador.
       aria-live="off"
       aria-label={`Código Pix válido por mais ${describeDuration(remainingMs)}`}
-      className="text-center text-xs text-white/40"
+      className="text-center text-xs text-secondary"
     >
-      Válido por mais <span className="font-mono text-white/70">{formatClock(remainingMs)}</span>
+      Válido por mais{" "}
+      <span className="font-mono font-semibold text-foreground">{formatClock(remainingMs)}</span>
     </p>
   );
 }

@@ -6,11 +6,19 @@
 // NUNCA define preço — só quais itens e quantidades quer.
 // ============================================================================
 
+export interface SanitizedLineOptions {
+  color?: string;
+  colorHex?: string;
+  finish?: string;
+  material?: string;
+}
+
 export interface OrderLineInput {
   type: string;
   productId?: string;
   materialId?: string;
   quantity: number;
+  options?: Record<string, unknown>;
 }
 
 export interface ProductRecord {
@@ -33,6 +41,7 @@ export interface ComputedLine {
   quantity: number;
   unitPrice: number;
   lineTotal: number;
+  options?: SanitizedLineOptions;
 }
 
 export type ComputeResult =
@@ -40,6 +49,32 @@ export type ComputeResult =
 
 export const MAX_ITEMS = 50;
 export const MAX_QTY = 99;
+
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+function cleanOptionText(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim().slice(0, 80);
+  return trimmed ? trimmed : undefined;
+}
+
+function sanitizeOptions(raw: unknown): SanitizedLineOptions | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const record = raw as Record<string, unknown>;
+  const color = cleanOptionText(record.color);
+  const finish = cleanOptionText(record.finish);
+  const material = cleanOptionText(record.material);
+  const rawHex = typeof record.colorHex === "string" ? record.colorHex.trim() : "";
+  const colorHex = HEX_COLOR_RE.test(rawHex) ? rawHex : undefined;
+
+  if (!color && !finish && !material && !colorHex) return undefined;
+  return {
+    ...(color ? { color } : {}),
+    ...(colorHex ? { colorHex } : {}),
+    ...(finish ? { finish } : {}),
+    ...(material ? { material } : {}),
+  };
+}
 
 function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
@@ -54,6 +89,8 @@ export function computeOrderTotal(
   if (items.length > MAX_ITEMS) return { ok: false, error: "Itens demais no pedido." };
 
   const aggregated = new Map<string, ComputedLine>();
+  const qtyByProduct = new Map<string, number>();
+
   for (const it of items) {
     if (!it || it.type !== "PRODUCT") return { ok: false, error: "Tipo de item não suportado." };
     const productId = it.productId;
@@ -68,7 +105,12 @@ export function computeOrderTotal(
     if (!Number.isFinite(base) || base <= 0)
       return { ok: false, error: `Preço inválido: ${productId}` };
 
-    const qty = Math.min(MAX_QTY, Math.max(1, Math.floor(Number(it.quantity) || 1)));
+    const requestedQty = Math.min(MAX_QTY, Math.max(1, Math.floor(Number(it.quantity) || 1)));
+    const usedForProduct = qtyByProduct.get(productId) ?? 0;
+    const remainingForProduct = Math.max(0, MAX_QTY - usedForProduct);
+    if (remainingForProduct === 0) continue;
+    const qty = Math.min(remainingForProduct, requestedQty);
+    qtyByProduct.set(productId, usedForProduct + qty);
 
     // O produto tem preço e material de produção fixos. Qualquer materialId
     // legado enviado pelo cliente é ignorado para não alterar o valor.
@@ -78,15 +120,19 @@ export function computeOrderTotal(
         ? product.productionMaterial
         : "PLA";
     const unitPrice = round2(base);
+    const options = sanitizeOptions(it.options);
+    const optionsKey = options
+      ? `${options.finish ?? ""}|${options.color ?? ""}|${options.colorHex ?? ""}|${options.material ?? ""}`
+      : "";
+    const lineKey = `${productId}::${optionsKey}`;
 
-    const existing = aggregated.get(productId);
+    const existing = aggregated.get(lineKey);
     if (existing) {
-      // Consolida linhas repetidas do mesmo produto para impedir burlar MAX_QTY.
-      const mergedQty = Math.min(MAX_QTY, existing.quantity + qty);
+      const mergedQty = existing.quantity + qty;
       existing.quantity = mergedQty;
       existing.lineTotal = round2(existing.unitPrice * mergedQty);
     } else {
-      aggregated.set(productId, {
+      aggregated.set(lineKey, {
         productId,
         materialId,
         productionMaterial,
@@ -94,6 +140,7 @@ export function computeOrderTotal(
         quantity: qty,
         unitPrice,
         lineTotal: round2(unitPrice * qty),
+        ...(options ? { options } : {}),
       });
     }
   }

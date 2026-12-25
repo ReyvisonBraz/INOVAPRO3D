@@ -145,4 +145,64 @@ describe("computeOrderTotal", () => {
     );
     expect(r.ok && r.lines[0].productionMaterial).toBe("SILK");
   });
+
+  it("preserva e sanitiza opções de cor e acabamento sem alterar o preço", () => {
+    const r = computeOrderTotal(
+      [
+        {
+          type: "PRODUCT",
+          productId: "p1",
+          quantity: 2,
+          options: {
+            color: "  Azul Cobalto  ",
+            colorHex: "#1d4ed8",
+            finish: "PLA Silk",
+            material: "PLA Silk · Azul Cobalto",
+            price: 0.01,
+          },
+        },
+      ],
+      products,
+      materials,
+    );
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.total).toBe(200);
+      expect(r.lines[0].options).toEqual({
+        color: "Azul Cobalto",
+        colorHex: "#1d4ed8",
+        finish: "PLA Silk",
+        material: "PLA Silk · Azul Cobalto",
+      });
+    }
+  });
+
+  it("descarta colorHex inválido e mantém o teto de 99 por produto entre cores diferentes", () => {
+    const r = computeOrderTotal(
+      [
+        {
+          type: "PRODUCT",
+          productId: "p1",
+          quantity: 60,
+          options: { color: "Preto", colorHex: "javascript:alert(1)" },
+        },
+        {
+          type: "PRODUCT",
+          productId: "p1",
+          quantity: 55,
+          options: { color: "Branco", colorHex: "#f3f4f6" },
+        },
+      ],
+      products,
+      materials,
+    );
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.lines).toHaveLength(2);
+      expect(r.lines[0].options).toEqual({ color: "Preto" });
+      expect(r.lines[0].quantity).toBe(60);
+      expect(r.lines[1].quantity).toBe(39);
+      expect(r.total).toBe(9900);
+    }
+  });
 });

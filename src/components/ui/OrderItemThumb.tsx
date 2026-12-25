@@ -39,20 +39,20 @@ export function OrderItemThumb({
     return (
       <div
         className={cn(
-          "flex shrink-0 flex-col items-center justify-center gap-1 border border-white/5 bg-white/[0.03] text-dim",
+          "flex shrink-0 flex-col items-center justify-center gap-1 border border-border bg-surface-elevated text-dim",
           className,
         )}
         role="img"
         aria-label={name ? `Sem imagem para ${name}` : "Sem imagem"}
         title="Sem imagem"
       >
-        <ImageOff className="h-1/3 max-h-5 w-auto opacity-50" aria-hidden="true" />
+        <ImageOff className="h-1/3 max-h-5 w-auto opacity-60" aria-hidden="true" />
       </div>
     );
   }
 
   return (
-    <div className={cn("shrink-0 overflow-hidden bg-black/20", className)}>
+    <div className={cn("shrink-0 overflow-hidden bg-surface-elevated", className)}>
       <img
         src={url}
         alt={decorative ? "" : name ? `Foto de ${name}` : "Foto do item do pedido"}

@@ -7,7 +7,7 @@ import {
   useLocation,
   useNavigationType,
 } from "react-router-dom";
-import { AnimatePresence } from "framer-motion";
+import { AnimatePresence, MotionConfig } from "framer-motion";
 import { HelmetProvider } from "react-helmet-async";
 import { Navbar } from "./components/layout/Navbar";
 import { ErrorBoundary } from "./components/layout/ErrorBoundary";
@@ -20,8 +20,6 @@ import { trackPageView } from "./lib/analytics";
 import { maybeShowInstallToast } from "./lib/pwaInstall";
 import Home from "./pages/public/Home";
 
-const WELCOME_KEY = "inovapro3d:welcomed";
-
 const Catalog = lazy(() => import("./pages/public/Catalog"));
 const ProductDetail = lazy(() => import("./pages/public/ProductDetail"));
 const FilamentCalculator = lazy(() => import("./pages/public/FilamentCalculator"));
@@ -31,7 +29,6 @@ const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
 const Knowledge = lazy(() => import("./pages/public/Knowledge"));
 const About = lazy(() => import("./pages/public/About"));
 const NotFound = lazy(() => import("./pages/public/NotFound"));
-const AppBackgroundEffects = lazy(() => import("./components/layout/AppBackgroundEffects"));
 const CompleteProfileModal = lazy(() => import("./components/auth/CompleteProfileModal"));
 const CookieConsent = lazy(() => import("./components/CookieConsent"));
 const FloatingSupport = lazy(() => import("./components/ui/FloatingSupport"));
@@ -39,18 +36,13 @@ const Footer = lazy(() =>
   import("./components/layout/Footer").then((module) => ({ default: module.Footer })),
 );
 const Toaster = lazy(() => import("sonner").then((module) => ({ default: module.Toaster })));
-const WelcomeModalPresence = lazy(() =>
-  import("./components/welcome/WelcomeModal").then((module) => ({
-    default: module.WelcomeModalPresence,
-  })),
-);
 
 function RouteLoader() {
   return (
     <div className="min-h-[60vh] flex items-center justify-center px-6">
       <div className="flex items-center gap-3 text-primary">
         <div className="h-5 w-5 rounded-full border-2 border-primary/20 border-t-primary animate-spin" />
-        <span className="text-[10px] font-black uppercase tracking-[0.3em]">Carregando</span>
+        <span className="text-xs font-semibold tracking-wide">Carregando</span>
       </div>
     </div>
   );
@@ -61,12 +53,32 @@ function PageWrapper({ children }: { children: React.ReactNode }) {
   const navigationType = useNavigationType();
 
   useEffect(() => {
+    if (location.hash) {
+      const targetId = decodeURIComponent(location.hash.slice(1));
+      const scrollToTarget = () => {
+        const target = document.getElementById(targetId);
+        if (target) {
+          target.scrollIntoView({ behavior: "smooth", block: "start" });
+          return true;
+        }
+        return false;
+      };
+      if (!scrollToTarget()) {
+        const timer = window.setTimeout(scrollToTarget, 140);
+        const timerFallback = window.setTimeout(scrollToTarget, 420);
+        return () => {
+          window.clearTimeout(timer);
+          window.clearTimeout(timerFallback);
+        };
+      }
+      return;
+    }
+
     // Em retornos pelo histórico, deixe o navegador restaurar a posição anterior.
-    // Navegações novas continuam começando no topo.
     if (navigationType !== "POP") {
       window.scrollTo({ top: 0, behavior: "instant" });
     }
-  }, [location.pathname, navigationType]);
+  }, [location.pathname, location.hash, navigationType]);
 
   useEffect(() => {
     trackPageView(location.pathname + location.search);
@@ -79,9 +91,11 @@ export default function App() {
   return (
     <HelmetProvider>
       <ThemeProvider>
-        <Router>
-          <RouterContent />
-        </Router>
+        <MotionConfig reducedMotion="user">
+          <Router>
+            <RouterContent />
+          </Router>
+        </MotionConfig>
       </ThemeProvider>
     </HelmetProvider>
   );
@@ -100,52 +114,13 @@ function ProfileModalGate() {
   );
 }
 
-/** Tela de boas-vindas para novos visitantes (1ª visita, não logado, fora do admin). */
-function WelcomeGate() {
-  const { user, loading } = useAuth();
-  const location = useLocation();
-  const isAdminPage = location.pathname.startsWith("/admin");
-  const { activeStep, advance } = useOnboarding();
-  const [welcomed, setWelcomed] = useState(() => {
-    try {
-      return Boolean(localStorage.getItem(WELCOME_KEY));
-    } catch {
-      return false;
-    }
-  });
-  const skippedWelcome = useRef(false);
-  const open = activeStep === "welcome" && !loading && !user && !isAdminPage && !welcomed;
-
-  useEffect(() => {
-    if (activeStep !== "welcome" || loading || open || skippedWelcome.current) return;
-    skippedWelcome.current = true;
-    advance(); // não vai exibir → passa para o próximo aviso (cookies)
-  }, [activeStep, loading, open, advance]);
-
-  const handleClose = () => {
-    try {
-      localStorage.setItem(WELCOME_KEY, "1");
-    } catch {
-      /* modo privado */
-    }
-    setWelcomed(true);
-    advance();
-  };
-
-  return (
-    <Suspense fallback={null}>
-      <WelcomeModalPresence open={open} onClose={handleClose} />
-    </Suspense>
-  );
-}
-
 /** Convite de instalação do app — dispara no seu passo do fluxo (2ª+ visita). */
 function InstallGate() {
   const { activeStep, advance } = useOnboarding();
 
   useEffect(() => {
     if (activeStep !== "install") return;
-    maybeShowInstallToast(); // mostra o toast se fizer sentido; senão, no-op
+    maybeShowInstallToast();
     advance();
   }, [activeStep, advance]);
 
@@ -199,67 +174,27 @@ function DeferredFooter() {
   );
 }
 
-function useDeferredMount(delay = 1200) {
-  const [enabled, setEnabled] = useState(false);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setEnabled(true), delay);
-    return () => window.clearTimeout(timer);
-  }, [delay]);
-
-  return enabled;
-}
-
-function usePrefersReducedMotion() {
-  const [reducedMotion, setReducedMotion] = useState(() =>
-    typeof window === "undefined"
-      ? false
-      : window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-  );
-
-  useEffect(() => {
-    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const handleChange = (event: MediaQueryListEvent) => setReducedMotion(event.matches);
-    media.addEventListener("change", handleChange);
-    return () => media.removeEventListener("change", handleChange);
-  }, []);
-
-  return reducedMotion;
-}
-
 function RouterContent() {
   const location = useLocation();
   const isAdminPage = location.pathname.startsWith("/admin");
+  const isCalculatorPage = location.pathname === "/calculadora";
   const requiresAuth =
     isAdminPage ||
-    location.pathname === "/calculadora" ||
+    isCalculatorPage ||
     location.pathname === "/checkout" ||
     location.pathname === "/meus-pedidos";
   const { theme } = useTheme();
-  const deferredMountReady = useDeferredMount();
-  const reducedMotion = usePrefersReducedMotion();
-  const showVisualEffects = deferredMountReady && !reducedMotion;
 
   return (
     <AuthProvider eager={requiresAuth}>
       <CartProvider>
-        {/* `isolate` cria um stacking context: o fundo fixo em z-[-1] pinta
-            acima do bg-surface e abaixo do conteúdo (sem isso, o background
-            opaco do wrapper encobriria a camada). */}
-        <div className="relative isolate min-h-screen selection:bg-primary/30 text-foreground bg-surface transition-colors duration-300">
-          <div className="noise" />
-          {/* BACKGROUND EFFECTS — ShapeGrid (canvas animado) + glow radial.
-              O canvas já nasce nítido, sem blur, e a grade estática antiga
-              foi substituída pela malha hexagonal animada. */}
-          <div className="fixed inset-0 z-[-1] overflow-hidden pointer-events-none">
-            <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-[radial-gradient(circle,rgba(37,99,235,0.10),transparent_70%)]" />
-            <div className="absolute bottom-[-10%] right-[-10%] w-[30%] h-[30%] bg-[radial-gradient(circle,rgba(30,64,175,0.10),transparent_70%)]" />
-            {showVisualEffects && (
-              <Suspense fallback={null}>
-                <AppBackgroundEffects theme={theme} />
-              </Suspense>
-            )}
-          </div>
+        <div className="relative isolate min-h-screen bg-surface text-foreground selection:bg-primary/25 transition-colors duration-200">
+          {!isAdminPage && !isCalculatorPage && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-[420px] bg-[radial-gradient(ellipse_75%_50%_at_50%_0%,var(--app-primary-soft),transparent)]"
+            />
+          )}
 
           {!isAdminPage && (
             <header>
@@ -370,19 +305,17 @@ function RouterContent() {
               <FloatingSupport />
             </Suspense>
           )}
-          {deferredMountReady && (
-            <Suspense fallback={null}>
-              <Toaster
-                position="bottom-center"
-                richColors
-                theme={theme}
-                toastOptions={{ duration: 2800 }}
-              />
-            </Suspense>
-          )}
+          <Suspense fallback={null}>
+            <Toaster
+              position="bottom-center"
+              richColors
+              closeButton
+              theme={theme}
+              toastOptions={{ duration: 3000 }}
+            />
+          </Suspense>
           <ProfileModalGate />
           <OnboardingProvider>
-            <WelcomeGate />
             <DeferredCookieConsent />
             <InstallGate />
           </OnboardingProvider>

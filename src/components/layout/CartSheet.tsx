@@ -1,4 +1,5 @@
 import { X, ShoppingBag, Trash2, ArrowRight, Minus, Plus } from "lucide-react";
+import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useCart } from "../../contexts/CartContext";
@@ -14,155 +15,183 @@ export function CartSheet({ isOpen, onClose }: CartSheetProps) {
   const { items, removeItem, updateQuantity, total } = useCart();
   const navigate = useNavigate();
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, onClose]);
+
   return (
     <AnimatePresence>
       {isOpen && (
         <>
-          {/* OVERLAY */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100]"
+            className="fixed inset-0 z-[100] bg-slate-950/55 backdrop-blur-xs"
           />
 
-          {/* PANEL */}
           <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Carrinho de compras"
             initial={{ x: "100%" }}
             animate={{ x: 0 }}
             exit={{ x: "100%" }}
-            transition={{ type: "spring", damping: 25, stiffness: 200 }}
-            className="fixed top-0 right-0 h-full w-full max-w-sm bg-surface z-[101] shadow-2xl border-l border-white/10 flex flex-col"
+            transition={{ type: "spring", damping: 28, stiffness: 260 }}
+            className="fixed right-0 top-0 z-[101] flex h-full w-full max-w-sm flex-col border-l border-border bg-surface-card text-foreground shadow-2xl"
           >
             {/* Header */}
-            <div className="flex items-center justify-between px-5 py-4 border-b border-white/[0.07]">
+            <div className="flex items-center justify-between border-b border-border px-5 py-4">
               <div className="flex items-center gap-2.5">
-                <ShoppingBag className="w-4 h-4 text-primary" />
-                <h2 className="text-base font-black uppercase tracking-tight">Carrinho</h2>
+                <ShoppingBag className="h-5 w-5 text-primary" />
+                <h2 className="font-display text-base font-bold">Carrinho</h2>
                 {items.length > 0 && (
-                  <span className="bg-primary text-white text-xs font-black px-2 py-0.5 rounded-full">
+                  <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-bold text-white">
                     {items.reduce((s, i) => s + i.quantity, 0)}
                   </span>
                 )}
               </div>
               <button
+                type="button"
                 onClick={onClose}
                 aria-label="Fechar carrinho"
-                className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-white/[0.06] text-white/40 hover:text-white transition-colors"
+                className="flex h-11 w-11 items-center justify-center rounded-xl border border-border text-dim transition-colors hover:bg-surface-elevated hover:text-foreground"
               >
-                <X className="w-4 h-4" />
+                <X className="h-5 w-5" />
               </button>
             </div>
 
             {/* Items */}
-            <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
+            <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
               {items.length === 0 ? (
-                <div className="flex h-full flex-col items-center justify-center text-center py-16">
-                  <div className="w-14 h-14 rounded-2xl bg-white/[0.04] border border-white/[0.06] flex items-center justify-center mb-4">
-                    <ShoppingBag className="w-6 h-6 text-dim" />
+                <div className="flex h-full flex-col items-center justify-center py-16 text-center">
+                  <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-border bg-surface-elevated">
+                    <ShoppingBag className="h-6 w-6 text-dim" />
                   </div>
-                  <p className="text-sm font-black uppercase tracking-widest text-secondary">
-                    Carrinho vazio
-                  </p>
-                  <p className="mt-2 text-xs text-dim max-w-[200px] leading-relaxed">
-                    Escolha um produto no catálogo para começar.
+                  <p className="text-sm font-semibold text-foreground">Seu carrinho está vazio</p>
+                  <p className="mt-1.5 max-w-[220px] text-xs leading-relaxed text-dim">
+                    Escolha uma peça no catálogo para começar seu pedido.
                   </p>
                 </div>
               ) : (
-                items.map((item) => (
-                  <motion.div
-                    key={item.id}
-                    layout
-                    initial={{ opacity: 0, x: 16 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: 16 }}
-                    className="flex gap-3 rounded-2xl bg-white/[0.03] border border-white/[0.06] p-3"
-                  >
-                    {/* Thumbnail */}
-                    <div className="w-16 h-16 rounded-xl overflow-hidden bg-white/[0.04] border border-white/[0.06] shrink-0">
-                      {item.image ? (
-                        <img
-                          src={item.image}
-                          alt={item.name}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center">
-                          <ShoppingBag className="w-5 h-5 text-dim" />
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Info */}
-                    <div className="flex-1 min-w-0 flex flex-col justify-between">
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="text-[11px] font-black uppercase leading-tight tracking-tight text-white/90 line-clamp-2 flex-1">
-                          {item.name}
-                        </p>
-                        <button
-                          onClick={() => removeItem(item.id)}
-                          aria-label="Remover item"
-                          className="shrink-0 w-6 h-6 flex items-center justify-center rounded-lg text-dim hover:text-red-400 hover:bg-red-400/10 transition-all"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
+                items.map((item) => {
+                  const colorHex =
+                    typeof item.options?.colorHex === "string" ? item.options.colorHex : null;
+                  const materialLabel =
+                    typeof item.options?.material === "string" ? item.options.material : null;
+                  return (
+                    <motion.div
+                      key={item.id}
+                      layout
+                      initial={{ opacity: 0, x: 12 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: 12 }}
+                      className="flex gap-3 rounded-2xl border border-border bg-surface p-3"
+                    >
+                      <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-border bg-surface-elevated">
+                        {item.image ? (
+                          <img
+                            src={item.image}
+                            alt={item.name}
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center">
+                            <ShoppingBag className="h-5 w-5 text-dim" />
+                          </div>
+                        )}
                       </div>
 
-                      <div className="flex items-center justify-between mt-2">
-                        {/* Quantity control */}
-                        <div className="flex items-center gap-1 rounded-xl bg-white/[0.05] border border-white/[0.07] p-0.5">
-                          <button
-                            onClick={() => updateQuantity(item.id, -1)}
-                            aria-label="Diminuir quantidade"
-                            disabled={item.quantity <= 1}
-                            className="w-6 h-6 flex items-center justify-center rounded-lg text-white/50 hover:text-white hover:bg-white/[0.07] transition-all active:scale-90 disabled:opacity-25 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-white/50"
-                          >
-                            <Minus className="w-3 h-3" />
-                          </button>
-                          <span className="w-6 text-center text-[11px] font-black text-white">
-                            {item.quantity}
-                          </span>
-                          <button
-                            onClick={() => updateQuantity(item.id, +1)}
-                            aria-label="Aumentar quantidade"
-                            className="w-6 h-6 flex items-center justify-center rounded-lg text-white/50 hover:text-white hover:bg-white/[0.07] transition-all active:scale-90"
-                          >
-                            <Plus className="w-3 h-3" />
-                          </button>
-                        </div>
-
-                        {/* Price */}
-                        <div className="text-right">
-                          {item.quantity > 1 && (
-                            <p className="text-[11px] text-secondary font-bold">
-                              {item.quantity} × {brl(item.price)}
+                      <div className="flex min-w-0 flex-1 flex-col justify-between">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <p className="line-clamp-2 text-xs font-semibold leading-snug text-foreground">
+                              {item.name}
                             </p>
-                          )}
-                          <p className="text-sm font-black font-mono text-primary leading-none">
-                            {brl(item.price * item.quantity)}
-                          </p>
+                            {materialLabel && (
+                              <p className="mt-1 flex items-center gap-1.5 text-xs text-dim">
+                                {colorHex && (
+                                  <span
+                                    className="inline-block h-2.5 w-2.5 shrink-0 rounded-full border border-border-strong"
+                                    style={{ backgroundColor: colorHex }}
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                <span className="truncate">{materialLabel}</span>
+                              </p>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => removeItem(item.id)}
+                            aria-label={`Remover ${item.name}`}
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-dim transition-colors hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+
+                        <div className="mt-2.5 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1 rounded-xl border border-border bg-surface-card p-0.5">
+                            <button
+                              type="button"
+                              onClick={() => updateQuantity(item.id, -1)}
+                              aria-label="Diminuir quantidade"
+                              disabled={item.quantity <= 1}
+                              className="flex h-8 w-8 items-center justify-center rounded-lg text-secondary transition-colors hover:bg-surface-elevated hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35"
+                            >
+                              <Minus className="h-3.5 w-3.5" />
+                            </button>
+                            <span className="w-7 text-center font-mono text-xs font-bold text-foreground">
+                              {item.quantity}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => updateQuantity(item.id, +1)}
+                              aria-label="Aumentar quantidade"
+                              className="flex h-8 w-8 items-center justify-center rounded-lg text-secondary transition-colors hover:bg-surface-elevated hover:text-foreground"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+
+                          <div className="text-right">
+                            {item.quantity > 1 && (
+                              <p className="font-mono text-xs text-dim">
+                                {item.quantity} × {brl(item.price)}
+                              </p>
+                            )}
+                            <p className="font-mono text-sm font-bold leading-none text-primary">
+                              {brl(item.price * item.quantity)}
+                            </p>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  </motion.div>
-                ))
+                    </motion.div>
+                  );
+                })
               )}
             </div>
 
             {/* Footer */}
-            <div className="px-4 py-4 border-t border-white/[0.07] bg-white/[0.01] space-y-3">
-              <div className="flex justify-between items-center">
-                <span className="text-xs text-white/40 font-bold uppercase tracking-widest">
-                  Total
+            <div className="space-y-3 border-t border-border bg-surface-card px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wider text-dim">
+                  Subtotal
                 </span>
-                <span className="text-2xl font-black font-mono">{brl(total)}</span>
+                <span className="font-mono text-2xl font-bold text-foreground">{brl(total)}</span>
               </div>
-              <p className="text-xs leading-relaxed text-secondary font-medium">
-                Frete e impostos calculados na próxima etapa.
+              <p className="text-xs leading-relaxed text-dim">
+                Desconto no Pix e condições de entrega são confirmados no checkout.
               </p>
               <Button
-                className="w-full h-12 rounded-2xl gap-2 text-[11px] font-black uppercase tracking-widest group"
+                className="min-h-12 w-full gap-2 rounded-xl text-sm font-semibold"
                 disabled={items.length === 0}
                 onClick={() => {
                   onClose();
@@ -170,7 +199,7 @@ export function CartSheet({ isOpen, onClose }: CartSheetProps) {
                 }}
               >
                 Finalizar pedido
-                <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+                <ArrowRight className="h-4 w-4" />
               </Button>
             </div>
           </motion.div>

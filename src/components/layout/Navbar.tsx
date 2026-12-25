@@ -16,11 +16,12 @@ import {
   User as UserIcon,
   X,
 } from "lucide-react";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { BrandLogo } from "../brand/BrandLogo";
 import { Button } from "../ui/Button";
+import { ThemeToggle } from "../ui/ThemeToggle";
 import { CartSheet } from "./CartSheet";
 import { PushBell } from "../notifications/PushBell";
 import { useAuth } from "../../contexts/AuthContext";
@@ -39,26 +40,25 @@ export function Navbar() {
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const [showPhoneOnboarding, setShowPhoneOnboarding] = useState(false);
   const [phoneInput, setPhoneInput] = useState("");
   const [isSavingPhone, setIsSavingPhone] = useState(false);
   const [isDismissed, setIsDismissed] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const [isCatalogOpen, setIsCatalogOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
+  const catalogRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
   const navigate = useNavigate();
 
+  const shouldShowPhoneOnboarding = Boolean(user && profile && !profile.phone && !isDismissed);
+
   useEffect(() => {
-    // rAF-throttled + histerese (liga em 28px, desliga em 12px) pra não ficar
-    // trocando a classe (e repintando o backdrop-blur) a cada pixel perto do
-    // limiar, que é o que causava o "piscar" da navbar ao rolar.
     let ticking = false;
     const evaluate = () => {
       ticking = false;
       setScrolled((prev) => {
         const y = window.scrollY;
-        if (prev) return y > 12;
-        return y > 28;
+        return prev ? y > 12 : y > 28;
       });
     };
     const handleScroll = () => {
@@ -72,54 +72,44 @@ export function Navbar() {
   }, []);
 
   useEffect(() => {
-    setIsMobileMenuOpen(false);
-    setIsCartOpen(false);
-  }, [location]);
-
-  useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (profileMenuRef.current && !profileMenuRef.current.contains(event.target as Node)) {
         setIsProfileMenuOpen(false);
       }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
-  useEffect(() => {
-    setShowPhoneOnboarding(Boolean(user && profile && !profile.phone && !isDismissed));
-  }, [user, profile, isDismissed]);
-
-  const [isCatalogOpen, setIsCatalogOpen] = useState(false);
-  const { data: categories } = useFirestoreCollection<Category>("categories", {
-    enabled: isCatalogOpen,
-    transform: (cats) => cats.filter((c) => c.active !== false),
-    silent: true,
-  });
-  const [categoryTree, setCategoryTree] = useState<CategoryTreeNode[]>([]);
-  const catalogRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    setCategoryTree(buildCategoryTree(categories));
-  }, [categories]);
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
       if (catalogRef.current && !catalogRef.current.contains(event.target as Node)) {
         setIsCatalogOpen(false);
       }
     };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsProfileMenuOpen(false);
+        setIsCatalogOpen(false);
+        setIsMobileMenuOpen(false);
+      }
+    };
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, []);
+
+  const { data: categories } = useFirestoreCollection<Category>("categories", {
+    enabled: isCatalogOpen || isMobileMenuOpen,
+    transform: (cats) => cats.filter((c) => c.active !== false),
+    silent: true,
+  });
+  const categoryTree = useMemo(() => buildCategoryTree(categories), [categories]);
 
   const navLinks = [
     { name: "Início", path: "/", icon: Home },
-    { name: "Sobre", path: "/sobre", icon: Building2 },
     { name: "Como Funciona", path: "/conhecimento", icon: BookOpen },
+    { name: "Sobre", path: "/sobre", icon: Building2 },
   ];
 
   const adminLinks = [{ name: "Calculadora", path: "/calculadora", icon: Calculator }];
+  const cartCount = items.reduce((sum, item) => sum + item.quantity, 0);
 
   const handleLogin = async () => {
     try {
@@ -139,7 +129,7 @@ export function Navbar() {
     setIsSavingPhone(true);
     try {
       await updateProfile({ phone: phoneInput.trim() });
-      setShowPhoneOnboarding(false);
+      setIsDismissed(true);
     } catch (err) {
       console.error("Failed to save phone number:", err);
     } finally {
@@ -147,74 +137,81 @@ export function Navbar() {
     }
   };
 
+  const closeMenus = () => {
+    setIsMobileMenuOpen(false);
+    setIsCatalogOpen(false);
+    setIsProfileMenuOpen(false);
+  };
+
   return (
     <>
       <nav
-        className={`fixed left-0 right-0 top-0 z-50 flex h-16 items-center justify-between px-4 transition-all duration-500 sm:px-6 lg:px-8 ${
+        aria-label="Navegação principal"
+        className={`fixed left-0 right-0 top-0 z-50 flex h-16 items-center justify-between gap-2 px-4 transition-all duration-200 sm:px-6 lg:px-8 ${
           scrolled
-            ? "border-b border-white/[0.08] bg-[#020617]/78 py-2 shadow-2xl shadow-black/20 backdrop-blur-xl"
-            : "bg-transparent py-4"
+            ? "border-b border-border bg-surface/95 shadow-xs backdrop-blur-md"
+            : "border-b border-border/60 bg-surface/90 backdrop-blur-sm"
         }`}
       >
-        <Link to="/" className="group flex items-center">
-          <BrandLogo markClassName="h-9 w-9" wordmarkClassName="text-lg" />
+        <Link
+          to="/"
+          onClick={closeMenus}
+          className="group flex shrink-0 items-center rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+        >
+          <BrandLogo
+            markClassName="h-8 w-8 sm:h-9 sm:w-9"
+            wordmarkClassName="text-base sm:text-lg"
+          />
         </Link>
 
-        <div className="hidden items-center gap-1 rounded-full border border-white/10 bg-white/[0.055] p-1 shadow-2xl shadow-black/20 backdrop-blur-2xl lg:flex">
-          {navLinks.map((link) => (
-            <NavPill
-              key={link.path}
-              name={link.name}
-              path={link.path}
-              icon={link.icon}
-              active={location.pathname === link.path}
-            />
-          ))}
+        <div className="hidden items-center gap-1 rounded-2xl border border-border bg-surface-card p-1 shadow-xs lg:flex">
+          <NavPill
+            name={navLinks[0].name}
+            path={navLinks[0].path}
+            icon={navLinks[0].icon}
+            active={location.pathname === "/"}
+          />
 
           <div ref={catalogRef} className="relative">
             <button
+              type="button"
               onClick={() => setIsCatalogOpen((v) => !v)}
-              className={`relative flex h-10 items-center gap-2 rounded-full px-4 text-[10px] font-black uppercase tracking-[0.16em] transition-all ${
+              aria-expanded={isCatalogOpen}
+              className={`relative flex h-10 items-center gap-1.5 rounded-xl px-3.5 text-[13px] font-semibold transition-colors ${
                 location.pathname === "/catalogo" || isCatalogOpen
-                  ? "bg-white text-slate-950 shadow-lg shadow-white/10"
-                  : "text-white/[0.52] hover:bg-white/[0.08] hover:text-white"
+                  ? "bg-primary text-white"
+                  : "text-secondary hover:bg-surface-elevated hover:text-foreground"
               }`}
             >
-              <Folder className="h-3.5 w-3.5" />
+              <Folder className="h-4 w-4" />
               Catálogo
               <ChevronDown
-                className={`h-3 w-3 transition-transform ${isCatalogOpen ? "rotate-180" : ""}`}
+                className={`h-3.5 w-3.5 transition-transform ${isCatalogOpen ? "rotate-180" : ""}`}
               />
-              {(location.pathname === "/catalogo" || isCatalogOpen) && (
-                <motion.div
-                  layoutId="active-nav"
-                  className="absolute inset-0 -z-10 rounded-full bg-white"
-                />
-              )}
             </button>
 
             <AnimatePresence>
               {isCatalogOpen && (
                 <motion.div
-                  initial={{ opacity: 0, y: 6, scale: 0.97 }}
+                  initial={{ opacity: 0, y: 6, scale: 0.98 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 6, scale: 0.97 }}
-                  transition={{ duration: 0.15 }}
-                  className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-64 origin-top"
+                  exit={{ opacity: 0, y: 6, scale: 0.98 }}
+                  transition={{ duration: 0.14 }}
+                  className="absolute left-1/2 top-full mt-2 w-64 -translate-x-1/2 origin-top"
                 >
-                  <div className="rounded-2xl border border-white/10 bg-[#0c0d14] p-2 shadow-xl shadow-black/50 backdrop-blur-2xl max-h-[60vh] overflow-y-auto no-scrollbar">
+                  <div className="max-h-[60vh] overflow-y-auto rounded-2xl border border-border bg-surface-card p-2 shadow-xl">
                     <Link
                       to="/catalogo"
                       onClick={() => setIsCatalogOpen(false)}
-                      className="flex items-center gap-3 rounded-xl px-4 py-3 text-[10px] font-black uppercase tracking-widest text-primary/80 hover:bg-white/[0.05] hover:text-primary transition-all mb-1"
+                      className="mb-1 flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/10"
                     >
                       <Box className="h-4 w-4" />
                       Ver todo o catálogo
                     </Link>
 
                     {categoryTree.length === 0 && (
-                      <p className="px-4 py-3 text-[10px] font-bold uppercase tracking-widest text-dim text-center">
-                        Nenhuma categoria criada
+                      <p className="px-3.5 py-3 text-center text-xs text-dim">
+                        Nenhuma categoria encontrada
                       </p>
                     )}
 
@@ -232,8 +229,19 @@ export function Navbar() {
             </AnimatePresence>
           </div>
 
+          {navLinks.slice(1).map((link) => (
+            <NavPill
+              key={link.path}
+              name={link.name}
+              path={link.path}
+              icon={link.icon}
+              active={location.pathname === link.path}
+            />
+          ))}
+
           {profile?.role === "ADMIN" && (
             <>
+              <span className="mx-1 h-5 w-px bg-border" aria-hidden="true" />
               {adminLinks.map((link) => (
                 <NavPill
                   key={link.path}
@@ -248,38 +256,33 @@ export function Navbar() {
           )}
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-3">
-          <Link
-            to="/catalogo"
-            className="group hidden h-10 items-center gap-2 rounded-full bg-white px-4 text-[10px] font-black uppercase tracking-[0.16em] text-slate-950 shadow-xl shadow-white/10 transition-transform hover:-translate-y-0.5 lg:flex"
-          >
-            Comprar
-            <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-          </Link>
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <ThemeToggle className="hidden sm:inline-flex" />
 
           <PushBell />
 
           <button
+            type="button"
             onClick={() => setIsCartOpen(true)}
-            className="relative rounded-2xl border border-white/10 bg-white/[0.06] p-2.5 transition-colors hover:bg-white/10"
-            aria-label="Abrir carrinho"
+            className="relative flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-surface-card text-foreground transition-colors hover:border-border-strong hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            aria-label={`Abrir carrinho${cartCount > 0 ? ` (${cartCount} ${cartCount === 1 ? "item" : "itens"})` : ""}`}
           >
-            <ShoppingBag className="h-5 w-5 text-white" />
+            <ShoppingBag className="h-5 w-5" />
             <AnimatePresence>
-              {items.length > 0 && (
+              {cartCount > 0 && (
                 <motion.span
                   initial={{ scale: 0 }}
                   animate={{ scale: 1 }}
                   exit={{ scale: 0 }}
-                  className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-[8px] font-black text-white"
+                  className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs font-bold text-white"
                 >
-                  {items.length}
+                  {cartCount}
                 </motion.span>
               )}
             </AnimatePresence>
           </button>
 
-          <div className="hidden h-8 w-px bg-white/10 sm:block" />
+          <div className="hidden h-7 w-px bg-border sm:block" aria-hidden="true" />
 
           {user ? (
             <ProfileMenu
@@ -293,20 +296,21 @@ export function Navbar() {
           ) : (
             <Button
               size="sm"
-              isShimmer
-              className="rounded-2xl px-4 text-[10px] font-black tracking-widest sm:px-6"
+              className="hidden h-11 rounded-xl px-4 text-xs font-semibold sm:inline-flex"
               onClick={handleLogin}
             >
-              ENTRAR
+              Entrar
             </Button>
           )}
 
           <button
-            className="rounded-2xl border border-white/10 bg-white/[0.05] p-2 text-white/70 transition-colors hover:text-white lg:hidden"
+            type="button"
+            className="flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-surface-card text-foreground transition-colors hover:bg-surface-elevated lg:hidden"
             onClick={() => setIsMobileMenuOpen((value) => !value)}
             aria-label={isMobileMenuOpen ? "Fechar menu" : "Abrir menu"}
+            aria-expanded={isMobileMenuOpen}
           >
-            {isMobileMenuOpen ? <X /> : <Menu />}
+            {isMobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
         </div>
       </nav>
@@ -314,36 +318,36 @@ export function Navbar() {
       <AnimatePresence>
         {isMobileMenuOpen && (
           <motion.div
-            initial={{ opacity: 0, y: -20 }}
+            initial={{ opacity: 0, y: -12 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            className="fixed inset-0 z-40 flex flex-col bg-[#020617]/98 px-6 pt-24 backdrop-blur-2xl lg:hidden"
+            exit={{ opacity: 0, y: -12 }}
+            transition={{ duration: 0.18 }}
+            className="fixed inset-0 z-40 flex flex-col bg-surface px-4 pb-6 pt-20 lg:hidden"
           >
-            <div className="mb-7 rounded-[28px] border border-white/10 bg-white/[0.04] p-5">
-              <p className="text-[9px] font-black uppercase tracking-[0.24em] text-primary">
-                Comece aqui
+            <div className="mb-4 rounded-2xl border border-border bg-surface-card p-4">
+              <p className="text-xs font-semibold text-primary">Catálogo 3D</p>
+              <p className="mt-1 font-display text-lg font-bold text-foreground">
+                Peças prontas e sob encomenda
               </p>
-              <h2 className="mt-3 font-display text-3xl font-black uppercase leading-none text-white">
-                Abra o catálogo e escolha sua peça.
-              </h2>
               <Link
                 to="/catalogo"
-                className="mt-5 flex h-12 items-center justify-center gap-2 rounded-2xl bg-white text-[10px] font-black uppercase tracking-[0.18em] text-slate-950"
+                onClick={closeMenus}
+                className="mt-3 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-dark"
               >
-                Ver catálogo
+                Ver catálogo e comprar
                 <ArrowRight className="h-4 w-4" />
               </Link>
             </div>
 
-            <div
-              className="flex flex-col gap-3 overflow-y-auto no-scrollbar"
-              style={{ maxHeight: "calc(100vh - 280px)" }}
-            >
+            <div className="flex flex-1 flex-col gap-2 overflow-y-auto pb-6">
+              <ThemeToggle showLabel />
+
               {navLinks.map((link) => (
                 <Link
                   key={link.path}
                   to={link.path}
-                  className="flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.03] px-5 py-4 text-sm font-black uppercase tracking-[0.16em] text-white/70 transition-colors hover:text-white"
+                  onClick={closeMenus}
+                  className="flex min-h-12 items-center gap-3 rounded-xl border border-border bg-surface-card px-4 py-3 text-sm font-semibold text-foreground transition-colors hover:bg-surface-elevated"
                 >
                   <link.icon className="h-5 w-5 text-primary" />
                   {link.name}
@@ -352,10 +356,11 @@ export function Navbar() {
 
               <Link
                 to="/catalogo"
-                className="flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.03] px-5 py-4 text-sm font-black uppercase tracking-[0.16em] text-white/70 transition-colors hover:text-white"
+                onClick={closeMenus}
+                className="flex min-h-12 items-center gap-3 rounded-xl border border-border bg-surface-card px-4 py-3 text-sm font-semibold text-foreground transition-colors hover:bg-surface-elevated"
               >
                 <Folder className="h-5 w-5 text-primary" />
-                Catálogo
+                Todas as categorias
               </Link>
 
               {categoryTree.map((node) => (
@@ -363,22 +368,24 @@ export function Navbar() {
                   key={node.category.id}
                   node={node}
                   depth={0}
-                  onClose={() => setIsMobileMenuOpen(false)}
+                  onClose={closeMenus}
                 />
               ))}
 
               {profile?.role === "ADMIN" && (
                 <>
-                  <div className="my-3 h-px bg-white/10" />
+                  <div className="my-2 h-px bg-border" />
                   <Link
                     to="/admin"
-                    className="rounded-2xl border border-white/[0.08] bg-white/[0.03] px-5 py-4 text-sm font-black uppercase tracking-[0.16em] text-white/70 transition-colors hover:text-white"
+                    onClick={closeMenus}
+                    className="flex min-h-12 items-center rounded-xl border border-border bg-surface-card px-4 py-3 text-sm font-semibold text-foreground hover:bg-surface-elevated"
                   >
                     Painel Admin
                   </Link>
                   <Link
                     to="/calculadora"
-                    className="rounded-2xl border border-white/[0.08] bg-white/[0.03] px-5 py-4 text-sm font-black uppercase tracking-[0.16em] text-white/70 transition-colors hover:text-white"
+                    onClick={closeMenus}
+                    className="flex min-h-12 items-center rounded-xl border border-border bg-surface-card px-4 py-3 text-sm font-semibold text-foreground hover:bg-surface-elevated"
                   >
                     Calculadora
                   </Link>
@@ -387,10 +394,11 @@ export function Navbar() {
 
               {user ? (
                 <>
-                  <div className="my-3 h-px bg-white/10" />
+                  <div className="my-2 h-px bg-border" />
                   <Link
                     to="/meus-pedidos"
-                    className="flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.03] px-5 py-4 text-sm font-black uppercase tracking-[0.16em] text-white/70 transition-colors hover:text-white"
+                    onClick={closeMenus}
+                    className="flex min-h-12 items-center gap-3 rounded-xl border border-border bg-surface-card px-4 py-3 text-sm font-semibold text-foreground hover:bg-surface-elevated"
                   >
                     <UserIcon className="h-5 w-5 text-primary" />
                     Meus Pedidos
@@ -399,22 +407,24 @@ export function Navbar() {
                     type="button"
                     onClick={() => {
                       logout();
-                      setIsMobileMenuOpen(false);
+                      closeMenus();
                     }}
-                    className="flex w-full items-center gap-3 rounded-2xl border border-red-500/10 bg-red-500/5 px-5 py-4 text-sm font-black uppercase tracking-[0.16em] text-red-400 transition-colors hover:bg-red-500/10"
+                    className="flex min-h-12 w-full items-center gap-3 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm font-semibold text-red-700 transition-colors hover:bg-red-500/15 dark:text-red-300"
                   >
                     <LogOut className="h-5 w-5" />
-                    Sair da Conta
+                    Sair da conta
                   </button>
                 </>
               ) : (
                 <Button
-                  size="sm"
-                  isShimmer
-                  className="mt-4 w-full rounded-2xl bg-primary px-8 py-4 text-sm font-black tracking-widest text-white"
-                  onClick={handleLogin}
+                  size="md"
+                  className="mt-2 min-h-12 w-full rounded-xl"
+                  onClick={() => {
+                    closeMenus();
+                    void handleLogin();
+                  }}
                 >
-                  ENTRAR
+                  Entrar com Google
                 </Button>
               )}
             </div>
@@ -423,27 +433,20 @@ export function Navbar() {
       </AnimatePresence>
 
       <CartSheet isOpen={isCartOpen} onClose={() => setIsCartOpen(false)} />
-      <div className="h-16" />
+      <div className="h-16" aria-hidden="true" />
 
       <AnimatePresence>
-        {showPhoneOnboarding && (
+        {shouldShowPhoneOnboarding && (
           <motion.div
-            initial={{ maxHeight: 0, opacity: 0 }}
-            animate={{ maxHeight: 200, opacity: 1 }}
-            exit={{ maxHeight: 0, opacity: 0 }}
-            className="relative z-40 w-full overflow-hidden border-b border-white/[0.06] bg-white/[0.03] backdrop-blur-md"
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            className="relative z-40 w-full border-b border-border bg-surface-elevated"
           >
-            <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-6 py-3 sm:flex-row">
-              <div className="flex items-center gap-3">
-                <span className="relative flex h-2 w-2 shrink-0">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-cyan-400 opacity-75" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-cyan-400" />
-                </span>
-                <p className="text-xs font-medium leading-relaxed text-white/50">
-                  Acompanhamento em tempo real: cadastre seu WhatsApp para receber atualizações da
-                  fila.
-                </p>
-              </div>
+            <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-4 py-3 sm:flex-row sm:px-6 lg:px-8">
+              <p className="text-xs font-medium leading-relaxed text-secondary">
+                Cadastre seu WhatsApp para receber atualizações sobre seus pedidos.
+              </p>
               <form
                 onSubmit={handleSavePhone}
                 className="flex w-full shrink-0 items-center justify-end gap-2 sm:w-auto"
@@ -451,25 +454,26 @@ export function Navbar() {
                 <input
                   type="tel"
                   placeholder="(00) 99999-9999"
+                  aria-label="WhatsApp"
                   value={phoneInput}
                   onChange={(event) => setPhoneInput(event.target.value)}
                   disabled={isSavingPhone}
-                  className="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] px-4 py-2 font-mono text-xs text-white outline-none transition-all placeholder:text-white/20 focus:border-white/20 sm:w-44"
+                  className="min-h-11 w-full rounded-xl border border-border-strong bg-surface-card px-3.5 py-2 font-mono text-sm text-foreground outline-none transition-colors placeholder:text-subtle focus:border-primary sm:w-48"
                 />
                 <Button
                   type="submit"
                   size="sm"
                   disabled={isSavingPhone}
-                  className="shrink-0 rounded-xl px-4 py-2 text-[10px] font-black tracking-widest"
+                  className="min-h-11 shrink-0 rounded-xl px-4 text-xs font-semibold"
                 >
-                  {isSavingPhone ? "SALVANDO..." : "ATIVAR"}
+                  {isSavingPhone ? "Salvando..." : "Salvar"}
                 </Button>
                 <button
                   type="button"
                   onClick={() => setIsDismissed(true)}
-                  className="ml-1 shrink-0 px-2 py-1 text-xs font-medium uppercase tracking-widest text-white/25 transition-all hover:text-white/60"
+                  className="min-h-11 shrink-0 px-2 text-xs font-medium text-dim transition-colors hover:text-foreground"
                 >
-                  Ignorar
+                  Agora não
                 </button>
               </form>
             </div>
@@ -494,20 +498,14 @@ function NavPill({
   return (
     <Link
       to={path}
-      className={`relative flex h-10 items-center gap-2 rounded-full px-4 text-[10px] font-black uppercase tracking-[0.16em] transition-all ${
+      className={`relative flex h-10 items-center gap-1.5 rounded-xl px-3.5 text-[13px] font-semibold transition-colors ${
         active
-          ? "bg-white text-slate-950 shadow-lg shadow-white/10"
-          : "text-white/[0.52] hover:bg-white/[0.08] hover:text-white"
+          ? "bg-primary text-white"
+          : "text-secondary hover:bg-surface-elevated hover:text-foreground"
       }`}
     >
-      {Icon && <Icon className="h-3.5 w-3.5" />}
+      {Icon && <Icon className="h-4 w-4" />}
       {name}
-      {active && (
-        <motion.div
-          layoutId="active-nav"
-          className="absolute inset-0 -z-10 rounded-full bg-white"
-        />
-      )}
     </Link>
   );
 }
@@ -530,32 +528,35 @@ function CatalogDropdownItem({
       <Link
         to={`/catalogo?categoria=${slug}`}
         onClick={onClose}
-        className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-[10px] font-black uppercase tracking-widest text-white/60 hover:bg-white/[0.05] hover:text-white transition-all"
+        className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold text-secondary transition-colors hover:bg-surface-elevated hover:text-foreground"
         style={{ paddingLeft: `${12 + depth * 16}px` }}
       >
         {hasChildren ? (
           <button
             type="button"
+            aria-label={
+              expanded ? `Recolher ${node.category.name}` : `Expandir ${node.category.name}`
+            }
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
               setExpanded((v) => !v);
             }}
-            className="p-0.5 rounded hover:bg-white/10 transition-colors"
+            className="rounded p-0.5 transition-colors hover:bg-border"
           >
             {expanded ? (
-              <FolderOpen className="h-3.5 w-3.5 text-primary" />
+              <FolderOpen className="h-4 w-4 text-primary" />
             ) : (
-              <Folder className="h-3.5 w-3.5 text-dim" />
+              <Folder className="h-4 w-4 text-dim" />
             )}
           </button>
         ) : (
-          <Folder className="h-3.5 w-3.5 text-dim" />
+          <Folder className="h-4 w-4 text-dim" />
         )}
         <span className="flex-1 truncate">{node.category.name}</span>
         {hasChildren && (
           <ChevronRight
-            className={`h-3 w-3 text-dim transition-transform ${expanded ? "rotate-90" : ""}`}
+            className={`h-3.5 w-3.5 text-dim transition-transform ${expanded ? "rotate-90" : ""}`}
           />
         )}
       </Link>
@@ -566,7 +567,7 @@ function CatalogDropdownItem({
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.2 }}
+            transition={{ duration: 0.16 }}
             className="overflow-hidden"
           >
             {node.children.map((child) => (
@@ -602,18 +603,21 @@ function MobileCategoryItem({
       <Link
         to={`/catalogo?categoria=${slug}`}
         onClick={onClose}
-        className="flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.03] px-5 py-3.5 text-xs font-black uppercase tracking-[0.14em] text-white/60 transition-colors hover:text-white"
+        className="flex min-h-11 items-center gap-3 rounded-xl border border-border bg-surface-card px-4 py-2.5 text-sm font-medium text-secondary transition-colors hover:text-foreground"
         style={{ marginLeft: `${depth * 12}px` }}
       >
         {hasChildren ? (
           <button
             type="button"
+            aria-label={
+              expanded ? `Recolher ${node.category.name}` : `Expandir ${node.category.name}`
+            }
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
               setExpanded((v) => !v);
             }}
-            className="p-0.5"
+            className="p-1"
           >
             {expanded ? (
               <FolderOpen className="h-4 w-4 text-primary" />
@@ -624,7 +628,7 @@ function MobileCategoryItem({
         ) : (
           <Folder className="h-4 w-4 text-dim" />
         )}
-        <span className="flex-1">{node.category.name}</span>
+        <span className="flex-1 truncate">{node.category.name}</span>
         {hasChildren && (
           <ChevronDown
             className={`h-4 w-4 text-dim transition-transform ${expanded ? "rotate-180" : ""}`}
@@ -638,8 +642,8 @@ function MobileCategoryItem({
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="overflow-hidden"
+            transition={{ duration: 0.16 }}
+            className="mt-1.5 space-y-1.5 overflow-hidden"
           >
             {node.children.map((child) => (
               <MobileCategoryItem
@@ -672,56 +676,69 @@ function ProfileMenu({
   refEl: React.RefObject<HTMLDivElement | null>;
 }) {
   return (
-    <div ref={refEl} className="relative flex items-center gap-3">
+    <div ref={refEl} className="relative flex items-center gap-2.5">
       <div className="hidden flex-col items-end sm:flex">
-        <span className="max-w-[120px] truncate text-[10px] font-black uppercase tracking-widest text-white/90">
-          {user.displayName}
+        <span className="max-w-[130px] truncate text-xs font-semibold text-foreground">
+          {user.displayName || "Cliente"}
         </span>
-        <span className="text-[8px] font-black uppercase tracking-[0.2em] text-white/30">
-          {profileRole}
+        <span className="text-xs text-dim">
+          {profileRole === "ADMIN" ? "Admin" : profileRole === "OPERATOR" ? "Operador" : "Conta"}
         </span>
       </div>
-      <img
-        src={user.photoURL || ""}
-        alt="Perfil"
+      <button
+        type="button"
         onClick={() => setIsOpen((value) => !value)}
-        className={`h-10 w-10 cursor-pointer rounded-2xl border-2 object-cover transition-all ${
-          isOpen ? "border-white/20" : "border-white/[0.06] hover:border-white/[0.15]"
+        aria-label="Abrir menu da conta"
+        aria-expanded={isOpen}
+        className={`h-11 w-11 shrink-0 overflow-hidden rounded-xl border-2 transition-colors ${
+          isOpen ? "border-primary" : "border-border hover:border-border-strong"
         }`}
-      />
+      >
+        {user.photoURL ? (
+          <img
+            src={user.photoURL}
+            alt="Foto de perfil"
+            className="h-full w-full object-cover"
+            referrerPolicy="no-referrer"
+          />
+        ) : (
+          <span className="flex h-full w-full items-center justify-center bg-primary/10 text-sm font-bold text-primary">
+            {(user.displayName || user.email || "C")[0].toUpperCase()}
+          </span>
+        )}
+      </button>
 
       <AnimatePresence>
         {isOpen && (
           <motion.div
-            initial={{ opacity: 0, y: 6, scale: 0.97 }}
+            initial={{ opacity: 0, y: 6, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 6, scale: 0.97 }}
-            transition={{ duration: 0.15 }}
-            className="absolute right-0 top-full z-50 mt-2 w-56 origin-top-right"
+            exit={{ opacity: 0, y: 6, scale: 0.98 }}
+            transition={{ duration: 0.14 }}
+            className="absolute right-0 top-full z-50 mt-2 w-60 origin-top-right"
           >
-            <div className="rounded-2xl border border-white/10 bg-[#0c0d14] p-3 shadow-xl shadow-black/50 backdrop-blur-2xl">
-              <div className="mb-2 border-b border-white/[0.06] px-4 py-3">
-                <p className="truncate text-[8px] font-black uppercase tracking-widest text-white/20">
-                  {user.email}
-                </p>
+            <div className="rounded-2xl border border-border bg-surface-card p-2 shadow-xl">
+              <div className="mb-1 border-b border-border px-3 py-2.5">
+                <p className="truncate text-xs font-medium text-dim">{user.email}</p>
               </div>
               <Link
                 to="/meus-pedidos"
                 onClick={() => setIsOpen(false)}
-                className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-[10px] font-black uppercase tracking-widest text-white/60 transition-all hover:bg-white/[0.05] hover:text-white"
+                className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-surface-elevated"
               >
-                <UserIcon className="h-4 w-4" />
+                <UserIcon className="h-4 w-4 text-primary" />
                 Meus Pedidos
               </Link>
               <button
+                type="button"
                 onClick={() => {
                   logout();
                   setIsOpen(false);
                 }}
-                className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-[10px] font-black uppercase tracking-widest text-red-400 transition-all hover:bg-red-500/10 hover:text-red-300"
+                className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-red-700 transition-colors hover:bg-red-500/10 dark:text-red-300"
               >
                 <LogOut className="h-4 w-4" />
-                Sair da Conta
+                Sair da conta
               </button>
             </div>
           </motion.div>

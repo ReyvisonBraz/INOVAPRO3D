@@ -11,15 +11,21 @@ interface ThemeContextType {
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
-function getInitialTheme(): ThemeMode {
-  if (typeof window === "undefined") return "dark";
+const THEME_STORAGE_KEY = "inovapro3d-theme-v2";
 
-  const savedTheme = window.localStorage.getItem("inovapro3d-theme");
-  if (savedTheme === "light" || savedTheme === "dark") {
-    return savedTheme;
+function getInitialTheme(): ThemeMode {
+  if (typeof window === "undefined") return "light";
+
+  try {
+    const savedTheme = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (savedTheme === "dark" || savedTheme === "light") {
+      return savedTheme;
+    }
+  } catch {
+    // storage indisponível (modo privado)
   }
 
-  return "dark";
+  return "light";
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
@@ -31,7 +37,15 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     root.classList.toggle("light", theme === "light");
     root.dataset.theme = theme;
     root.style.colorScheme = theme;
-    window.localStorage.setItem("inovapro3d-theme", theme);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute("content", theme === "dark" ? "#0e1116" : "#f6f7f8");
+    }
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // storage indisponível
+    }
     // Habilita transition só após primeiro render (evita flash no carregamento)
     requestAnimationFrame(() => document.body.classList.add("theme-ready"));
   }, [theme]);

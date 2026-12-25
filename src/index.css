@@ -1,54 +1,72 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *, .admin-workspace, .admin-workspace *, .maker-screen, .maker-screen *));
 
 :root {
-  --app-surface: #f8fafc;
+  --app-surface: #f6f7f8;
   --app-surface-card: #ffffff;
-  --app-foreground: #0f172a;
-  --app-muted: #475569;
-  --app-border: rgba(15, 23, 42, 0.1);
-  --app-glass: rgba(255, 255, 255, 0.76);
-  --app-card: rgba(255, 255, 255, 0.9);
-  --app-grid: rgba(15, 23, 42, 0.06);
-  --app-primary: #2563eb;
-  --app-primary-dark: #1d4ed8;
-  --app-primary-soft: rgba(37, 99, 235, 0.14);
-  --app-border-glow: rgba(37, 99, 235, 0.18);
-  --text-secondary: #475569;
-  --text-dim: #64748b;
-  --text-subtle: #94a3b8;
+  --app-surface-elevated: #eef1f5;
+  --app-foreground: #111820;
+  --app-muted: #4b5563;
+  --app-border: #dde2e8;
+  --app-border-strong: #c7d0db;
+  --app-glass: rgba(255, 255, 255, 0.9);
+  --app-card: #ffffff;
+  --app-grid: rgba(17, 24, 32, 0.05);
+  --app-primary: #1d4ed8;
+  --app-primary-dark: #1e40af;
+  --app-primary-soft: rgba(29, 78, 216, 0.1);
+  --app-buy: #047857;
+  --app-buy-dark: #065f46;
+  --app-border-glow: rgba(29, 78, 216, 0.24);
+  --text-secondary: #374151;
+  --text-dim: #4b5563;
+  --text-subtle: #6b7280;
 }
 
 :root.dark {
-  --app-surface: #020617;
-  --app-surface-card: #07111f;
-  --app-foreground: #f8fafc;
-  --app-muted: #cbd5e1;
-  --app-border: rgba(255, 255, 255, 0.1);
-  --app-glass: rgba(7, 17, 31, 0.74);
-  --app-card: rgba(15, 23, 42, 0.72);
-  --app-grid: rgba(148, 163, 184, 0.08);
+  --app-surface: #0e1116;
+  --app-surface-card: #161b22;
+  --app-surface-elevated: #1e2530;
+  --app-foreground: #eef2f6;
+  --app-muted: #9aa7b6;
+  --app-border: #27303d;
+  --app-border-strong: #374354;
+  --app-glass: rgba(22, 27, 34, 0.9);
+  --app-card: #161b22;
+  --app-grid: rgba(154, 167, 182, 0.07);
   --app-primary: #3b82f6;
-  --app-primary-dark: #1d4ed8;
-  --app-primary-soft: rgba(59, 130, 246, 0.16);
-  --app-border-glow: rgba(59, 130, 246, 0.22);
+  --app-primary-dark: #2563eb;
+  --app-primary-soft: rgba(59, 130, 246, 0.14);
+  --app-buy: #059669;
+  --app-buy-dark: #047857;
+  --app-border-glow: rgba(59, 130, 246, 0.28);
   --text-secondary: #cbd5e1;
-  --text-dim: #94a3b8;
-  --text-subtle: #64748b;
+  --text-dim: #9aa7b6;
+  --text-subtle: #7c8b9c;
 }
 
 @theme {
-  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Outfit", sans-serif;
-  --font-mono: "JetBrains Mono", monospace;
+  --font-sans:
+    "Plus Jakarta Sans Variable", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Outfit Variable", "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
 
   --color-primary: var(--app-primary);
   --color-primary-dark: var(--app-primary-dark);
+  --color-buy: var(--app-buy);
+  --color-buy-dark: var(--app-buy-dark);
   --color-cyan: #06b6d4;
   --color-surface: var(--app-surface);
   --color-surface-card: var(--app-surface-card);
+  --color-surface-elevated: var(--app-surface-elevated);
   --color-foreground: var(--app-foreground);
   --color-muted: var(--app-muted);
+  --color-border: var(--app-border);
+  --color-border-strong: var(--app-border-strong);
   --color-border-glow: var(--app-border-glow);
+  --color-secondary: var(--text-secondary);
+  --color-dim: var(--text-dim);
+  --color-subtle: var(--text-subtle);
   --color-text-secondary: var(--text-secondary);
   --color-text-dim: var(--text-dim);
   --color-text-subtle: var(--text-subtle);
@@ -81,16 +99,20 @@
   }
 
   body {
-    @apply bg-surface text-foreground font-sans selection:bg-primary/30;
+    @apply bg-surface text-foreground font-sans selection:bg-primary/25;
     -webkit-font-smoothing: antialiased;
     letter-spacing: 0;
+  }
+
+  .font-mono {
+    font-variant-numeric: tabular-nums;
   }
 
   /* Transition só ativa após hidratação (evita flash no primeiro paint) */
   body.theme-ready {
     transition:
-      background-color 0.3s ease,
-      color 0.3s ease;
+      background-color 0.25s ease,
+      color 0.25s ease;
   }
 
   /* Custom Scrollbar */
@@ -102,11 +124,11 @@
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: rgba(148, 163, 184, 0.28);
+    background: rgba(148, 163, 184, 0.35);
     border-radius: 10px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: rgba(37, 99, 235, 0.55);
+    background: rgba(29, 78, 216, 0.6);
   }
 
   h1,
@@ -118,7 +140,7 @@
   }
 
   .container-section {
-    @apply max-w-7xl mx-auto px-6 lg:px-8;
+    @apply max-w-7xl mx-auto px-4 sm:px-6 lg:px-8;
   }
 
   /*
@@ -127,18 +149,18 @@
    * redimensionar/rolar perto de um breakpoint.
    */
   .heading-xl {
-    font-size: clamp(2.25rem, 1.35rem + 4.2vw, 4.5rem);
-    @apply font-black uppercase tracking-tight leading-[0.9];
+    font-size: clamp(2.125rem, 1.35rem + 3.4vw, 3.75rem);
+    @apply font-bold tracking-tight leading-[1.06];
   }
 
   .heading-lg {
-    font-size: clamp(1.875rem, 1.25rem + 2.9vw, 3.75rem);
-    @apply font-black uppercase tracking-tight leading-[1];
+    font-size: clamp(1.75rem, 1.25rem + 2.2vw, 3rem);
+    @apply font-bold tracking-tight leading-[1.1];
   }
 
   .heading-md {
-    font-size: clamp(1.5rem, 1.2rem + 1.4vw, 1.875rem);
-    @apply font-black uppercase tracking-tight;
+    font-size: clamp(1.375rem, 1.15rem + 1.1vw, 1.875rem);
+    @apply font-bold tracking-tight leading-[1.15];
   }
 }
 
@@ -164,37 +186,46 @@
   }
 }
 
-/* Noise/Grain Overlay */
-.noise {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100vw;
-  height: 100vh;
-  content: "";
-  opacity: 0.03;
-  z-index: 9999;
-  pointer-events: none;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 400 400' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
-}
-
-/* Custom Utilities - Refinados para 21st.dev Style */
+/* Superfícies limpas compatíveis com Light/Dark */
 .glass {
   background: var(--app-glass);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   border: 1px solid var(--app-border);
-  box-shadow: 0 18px 80px rgba(2, 6, 23, 0.12);
+  box-shadow: 0 8px 30px rgba(15, 23, 42, 0.08);
 }
 
 .glass-card {
-  background: linear-gradient(135deg, var(--app-card) 0%, rgba(255, 255, 255, 0.04) 100%);
+  background: var(--app-surface-card);
   border: 1px solid var(--app-border);
-  transition: border-color 0.3s ease;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
 }
 
 .glass-card:hover {
   border-color: var(--app-border-glow);
+}
+
+/* Isolamento escuro para os painéis operacionais internos (/admin e /calculadora) */
+.admin-workspace,
+.maker-screen {
+  color-scheme: dark;
+  color: #f8fafc;
+  --app-surface: #090b10;
+  --app-surface-card: #11141b;
+  --app-surface-elevated: #151922;
+  --app-foreground: #f8fafc;
+  --app-muted: #9aa7b6;
+  --app-border: rgba(255, 255, 255, 0.08);
+  --app-border-strong: rgba(255, 255, 255, 0.16);
+  --app-primary: #3b82f6;
+  --app-primary-dark: #2563eb;
+  --app-primary-soft: rgba(59, 130, 246, 0.16);
+  --text-secondary: #cbd5e1;
+  --text-dim: #9aa7b6;
+  --text-subtle: #64748b;
 }
 
 /* Admin workspace -------------------------------------------------------- */
@@ -543,6 +574,10 @@
   background-clip: text;
   -webkit-background-clip: text;
   color: transparent;
+  background-image: linear-gradient(120deg, #111820 0%, #1d4ed8 60%, #0284c7 100%);
+}
+
+:root.dark .brand-gradient-text {
   background-image: linear-gradient(120deg, #ffffff 0%, #93c5fd 60%, #06b6d4 100%);
 }
 

@@ -1,32 +1,34 @@
-import React, { useState, useMemo } from "react";
-import { PageSEO } from "../../components/seo/PageSEO";
-import { motion, AnimatePresence } from "framer-motion";
+import React, { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { useFirestoreCollection } from "../../hooks/useFirestoreCollection";
-import { Button } from "../../components/ui/Button";
+import { AnimatePresence, motion } from "framer-motion";
 import {
-  Search,
-  X,
-  Box,
-  HelpCircle,
-  Settings,
+  ArrowRight,
   Atom,
+  Box,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
-  ArrowRight,
-  Ruler,
   Clock,
-  Shield,
-  Package,
-  CheckCircle2,
+  FileText,
+  HelpCircle,
   Layers,
-  Zap,
   MessageCircle,
+  Package,
+  Ruler,
+  Search,
+  Settings,
+  Shield,
+  ShieldCheck,
+  X,
+  Zap,
 } from "lucide-react";
+import { PageSEO } from "../../components/seo/PageSEO";
+import { Button } from "../../components/ui/Button";
+import { useFirestoreCollection } from "../../hooks/useFirestoreCollection";
 import { waLink } from "../../lib/config";
+import { formatBRL } from "../../lib/pricing";
 import type { Product } from "../../types/domain";
 
-/* ─── FAQ DATA ─────────────────────────────────────────────── */
 const faqs = [
   {
     category: "Básico",
@@ -34,102 +36,99 @@ const faqs = [
     items: [
       {
         q: "O que é impressão 3D?",
-        a: "É uma tecnologia que transforma um arquivo digital em um objeto físico real. A máquina deposita plástico derretido camada por camada até formar a peça completa — como construir uma parede tijolo por tijolo, mas de forma automatizada.",
+        a: "É uma tecnologia que transforma um arquivo digital em um objeto físico real. A impressora deposita filamento camada por camada até formar a peça completa com precisão e bom acabamento.",
       },
       {
         q: "O que é PLA?",
-        a: "PLA (Ácido Poliláctico) é um plástico feito de fontes vegetais como milho ou cana-de-açúcar. É o material mais popular para impressão 3D por ter ótima qualidade visual, ser firme e vir em centenas de cores.",
+        a: "PLA (Ácido Poliláctico) é um plástico obtido de fontes vegetais como milho e cana-de-açúcar. É firme, leve, ótimo para detalhes e disponível em diversas cores e acabamentos.",
       },
       {
         q: "Quanto tempo leva para ficar pronto?",
-        a: "Em média de 3 a 7 dias úteis, dependendo do tamanho e complexidade da peça. Peças pequenas podem ficar prontas em 24h. Você acompanha o status em tempo real na sua conta.",
+        a: "Para peças sob encomenda, o prazo médio é de 2 a 5 dias úteis, variando conforme tamanho e complexidade. Peças disponíveis em estoque podem ser liberadas mais rapidamente. Você acompanha tudo em Meus Pedidos.",
       },
       {
-        q: "Vocês entregam para todo o Brasil?",
-        a: "Sim! Enviamos para qualquer estado via Correios (PAC ou SEDEX). O frete é calculado no checkout antes de você confirmar.",
+        q: "Vocês atendem Santa Maria do Pará e enviam para o Brasil?",
+        a: "Sim! Temos produção própria em Santa Maria do Pará — PA com retirada combinada pelo WhatsApp e envio via Correios (PAC ou SEDEX) para todo o Brasil.",
       },
       {
         q: "Posso pedir um tamanho diferente?",
-        a: "Sim! Trabalhamos com tamanhos personalizados dentro do limite da impressora (300×300×350mm). Entre em contato pelo WhatsApp com as dimensões desejadas.",
+        a: "Sim! Trabalhamos com tamanhos personalizados dentro do volume útil da impressora (até 300×300×350 mm). Envie as medidas desejadas pelo WhatsApp para orçamento.",
       },
     ],
   },
   {
-    category: "Materiais",
+    category: "Materiais e cores",
     icon: Atom,
     items: [
       {
-        q: "Qual a diferença entre PLA Pro, Silk e Matte?",
-        a: "PLA Pro: acabamento brilhante padrão, ótima precisão. PLA Silk: superfície com efeito metálico/sedoso que disfarça as camadas. PLA Matte: acabamento fosco e opaco, aparência mais profissional. Todos têm a mesma durabilidade.",
+        q: "Qual a diferença entre PLA Fosco, PLA Pro, PLA Silk, PETG e TPU?",
+        a: "PLA Fosco: acabamento opaco moderno que suaviza as linhas de camada. PLA Pro: acetinado, ótimo equilíbrio entre resistência e detalhe. PLA Silk: efeito sedoso/metálico ideal para presentes e colecionáveis. PETG: mais resistente para uso funcional. TPU: material flexível/emborrachado para encaixes e proteção.",
       },
       {
         q: "As peças são resistentes?",
-        a: "PLA é firme e rígido, resistente ao uso cotidiano. Para peças funcionais que sofrem impacto intenso ou calor acima de 60°C, fale com a equipe para avaliar o material mais indicado.",
+        a: "Sim, adequadas ao uso indicado. Para peças que ficam expostas ao sol, calor acima de 60°C ou impacto constante, recomendamos PETG ou consultar nossa equipe antes da impressão.",
       },
       {
-        q: "A cor fica exatamente igual à imagem?",
-        a: "As cores podem ter pequenas variações de lote para lote, assim como qualquer produto físico. Fazemos o possível para manter consistência, mas pequenas diferenças de tonalidade são normais.",
+        q: "A cor fica exatamente igual à tela?",
+        a: "Cada monitor calibra cores de forma diferente e pode haver pequena variação de tonalidade conforme o lote do filamento. Sempre confirmamos a disponibilidade da cor escolhida ao iniciar a produção.",
       },
     ],
   },
   {
-    category: "Pedidos",
+    category: "Pagamento e pedidos",
     icon: Zap,
     items: [
       {
-        q: "Quais formas de pagamento aceitam?",
-        a: "Atualmente aceitamos Pix. O código é gerado automaticamente após confirmar o pedido — é só pagar pelo app do banco. Em breve teremos cartão de crédito e débito.",
+        q: "Quais formas de pagamento são aceitas?",
+        a: "Aceitamos Pix (com desconto automático no checkout) e cartão de crédito via Mercado Pago, com parcelamento sujeito aos juros da operadora.",
       },
       {
         q: "Posso cancelar meu pedido?",
-        a: "Sim, desde que a impressão não tenha começado (status 'Em Fila' ou 'Aguardando Pagamento'). Após início da produção não é possível cancelar. Entre em contato pelo WhatsApp o quanto antes.",
+        a: "Sim, desde que a impressão ainda não tenha começado (status 'Aguardando pagamento' ou 'Na fila'). Após o início da produção, fale conosco imediatamente pelo WhatsApp para verificar o andamento.",
       },
       {
         q: "O que acontece se a peça chegar danificada?",
-        a: "Reimprimos e reenviamos sem custo. Envie uma foto pelo WhatsApp mostrando o dano dentro de 7 dias após o recebimento.",
+        a: "Reimprimimos e reenviamos sem custo adicional. Basta enviar foto do dano pelo WhatsApp em até 7 dias após o recebimento.",
       },
       {
-        q: "Posso acompanhar meu pedido?",
-        a: "Sim! Na página 'Meus Pedidos' você acompanha cada etapa em tempo real: da fila de impressão até o envio com código de rastreamento dos Correios.",
+        q: "Como acompanho o andamento do pedido?",
+        a: "Acesse 'Meus Pedidos' com sua conta Google para ver a etapa de produção (recebido, na fila, em produção, pronto/envio e entregue), status do pagamento e código de rastreamento.",
       },
     ],
   },
   {
-    category: "Arquivos",
+    category: "Arquivos e projetos sob medida",
     icon: Settings,
     items: [
       {
-        q: "Que tipo de arquivo preciso enviar?",
-        a: "Aceitamos arquivos STL e OBJ, formatos padrão para impressão 3D. Se tiver outro formato (STEP, Fusion 360, SolidWorks), entre em contato — geralmente conseguimos converter.",
+        q: "Qual arquivo preciso enviar para orçamento?",
+        a: "Aceitamos STL, OBJ e 3MF. Se você tiver outro formato (STEP, Fusion 360) ou apenas uma foto/ideia, mande pelo WhatsApp que avaliamos a viabilidade.",
       },
       {
-        q: "Não tenho arquivo 3D. Posso encomendar assim mesmo?",
-        a: "Sim! Nosso catálogo tem dezenas de modelos prontos. Escolha, configure o material e finalize. Para algo exclusivo, fale pelo WhatsApp sobre modelagem sob medida.",
+        q: "Não tenho arquivo 3D. Posso encomendar mesmo assim?",
+        a: "Com certeza! Você pode escolher direto no catálogo pronto ou descrever sua ideia no WhatsApp para encontrarmos ou adaptarmos um modelo sob medida.",
       },
       {
         q: "Qual o tamanho máximo que vocês imprimem?",
-        a: "Até 300×300×350mm. Para peças maiores, podemos dividir em partes e montar. Consulte pelo WhatsApp.",
+        a: "Até 300×300×350 mm em peça única. Peças maiores podem ser divididas em partes com encaixe e acabamento.",
       },
     ],
   },
 ];
 
-/* ─── FAQ ITEM ──────────────────────────────────────────────── */
 function FAQItem({ q, a }: { q: string; a: string }) {
   const [open, setOpen] = useState(false);
   return (
-    <motion.div
-      layout
-      className="border border-white/[0.06] rounded-2xl overflow-hidden bg-white/[0.01] hover:border-primary/20 transition-colors"
-    >
+    <div className="overflow-hidden rounded-2xl border border-border bg-surface-card transition-colors hover:border-primary/35">
       <button
         type="button"
+        aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="w-full flex items-center justify-between gap-4 p-4 sm:p-5 text-left"
+        className="flex min-h-12 w-full items-center justify-between gap-4 p-4 text-left sm:p-5"
       >
-        <span className="text-sm font-bold text-white/80 leading-snug pr-2">{q}</span>
-        <span className="shrink-0 text-white/30">
-          {open ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+        <span className="pr-2 text-sm font-semibold leading-snug text-foreground">{q}</span>
+        <span className="shrink-0 text-dim">
+          {open ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
         </span>
       </button>
       <AnimatePresence initial={false}>
@@ -139,18 +138,19 @@ function FAQItem({ q, a }: { q: string; a: string }) {
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.22, ease: "easeOut" }}
+            transition={{ duration: 0.2, ease: "easeOut" }}
             className="overflow-hidden"
           >
-            <p className="px-5 pb-5 text-sm text-white/45 leading-relaxed font-medium">{a}</p>
+            <p className="border-t border-border px-4 pb-5 pt-3 text-sm leading-relaxed text-secondary sm:px-5">
+              {a}
+            </p>
           </motion.div>
         )}
       </AnimatePresence>
-    </motion.div>
+    </div>
   );
 }
 
-/* ─── STEP CARD ─────────────────────────────────────────────── */
 function StepCard({
   num,
   icon,
@@ -163,26 +163,19 @@ function StepCard({
   desc: string;
 }) {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-40px" }}
-      transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-      className="relative p-6 rounded-3xl bg-white/[0.03] border border-white/[0.06] hover:border-primary/20 transition-colors group"
-    >
-      <span className="text-[10px] font-black uppercase tracking-[0.3em] text-white/15 mb-4 block">
-        {num}
-      </span>
-      <div className="w-12 h-12 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary mb-4 group-hover:bg-primary/20 transition-colors">
-        {icon}
+    <div className="rounded-2xl border border-border bg-surface-card p-6 transition-colors hover:border-primary/35">
+      <div className="mb-4 flex items-center justify-between">
+        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
+          {icon}
+        </div>
+        <span className="font-mono text-xs font-bold text-dim">{num}</span>
       </div>
-      <h3 className="font-black text-base uppercase tracking-tight mb-2">{title}</h3>
-      <p className="text-sm text-white/40 font-medium leading-relaxed">{desc}</p>
-    </motion.div>
+      <h3 className="font-display text-base font-bold text-foreground">{title}</h3>
+      <p className="mt-2 text-sm leading-relaxed text-secondary">{desc}</p>
+    </div>
   );
 }
 
-/* ─── MATERIAL CARD ─────────────────────────────────────────── */
 function MaterialCard({
   color,
   name,
@@ -197,38 +190,27 @@ function MaterialCard({
   best: string;
 }) {
   return (
-    <motion.div
-      initial={{ opacity: 0, scale: 0.97 }}
-      whileInView={{ opacity: 1, scale: 1 }}
-      viewport={{ once: true, margin: "-40px" }}
-      transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-      className="p-5 rounded-3xl bg-white/[0.03] border border-white/[0.06] hover:border-primary/20 transition-colors"
-    >
-      <div className="flex items-center gap-3 mb-4">
+    <div className="rounded-2xl border border-border bg-surface-card p-5 transition-colors hover:border-primary/35">
+      <div className="mb-3 flex items-center gap-3">
         <div
-          className="w-8 h-8 rounded-xl border border-white/10 shrink-0"
+          className="h-9 w-9 shrink-0 rounded-xl border border-border-strong"
           style={{ backgroundColor: color }}
         />
         <div>
-          <p className="font-black text-sm uppercase tracking-tight">{name}</p>
-          <span className="text-[9px] font-black uppercase tracking-widest text-white/30">
-            {tag}
-          </span>
+          <p className="font-display text-sm font-bold text-foreground">{name}</p>
+          <span className="text-xs font-medium text-dim">{tag}</span>
         </div>
       </div>
-      <p className="text-xs text-white/40 font-medium leading-relaxed mb-3">{desc}</p>
-      <p className="text-[9px] font-black uppercase tracking-widest text-primary/70">
-        Ideal para: {best}
-      </p>
-    </motion.div>
+      <p className="mb-3 text-xs leading-relaxed text-secondary">{desc}</p>
+      <p className="text-xs font-semibold text-primary">Ideal para: {best}</p>
+    </div>
   );
 }
 
-/* ─── MAIN PAGE ─────────────────────────────────────────────── */
-export default function HowItWorks() {
+export default function Knowledge() {
   const [search, setSearch] = useState("");
   const { data: exampleProducts } = useFirestoreCollection<Product>("products", {
-    constraints: (fs) => [fs.where("active", "==", true), fs.limit(8)],
+    constraints: (fs) => [fs.where("active", "==", true), fs.limit(6)],
     transform: (items) => items.filter((p) => p.images?.[0]).slice(0, 6),
     silent: true,
   });
@@ -249,468 +231,475 @@ export default function HowItWorks() {
   const totalResults = filtered.reduce((acc, cat) => acc + cat.items.length, 0);
 
   return (
-    <div className="pb-12 min-h-screen">
+    <div className="min-h-screen pb-16">
       <PageSEO
-        title="Como Funciona"
-        description="Entenda a impressão 3D: materiais, processo de produção, especificações da Bambu Lab P2S, perguntas frequentes e muito mais."
+        title="Como Funciona, FAQ e Políticas"
+        description="Entenda como funciona a impressão 3D na INOVA PRO 3D: materiais, prazos de 2 a 5 dias úteis, pagamento via Pix e cartão, FAQ, privacidade e termos."
         path="/conhecimento"
       />
 
-      {/* ─── HERO ─────────────────────────────────────────────── */}
-      <section className="container-section pt-12 pb-16 sm:pt-16 sm:pb-24">
-        <motion.div
-          initial={{ opacity: 0, y: 24 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-          className="max-w-3xl"
-        >
-          <div className="flex items-center gap-2 mb-6">
-            <span className="w-1 h-1 rounded-full bg-primary animate-pulse" />
-            <span className="text-[10px] font-black uppercase tracking-[0.3em] text-primary">
-              Impressão 3D descomplicada
-            </span>
-          </div>
-          <h1 className="font-display text-5xl sm:text-7xl font-black uppercase leading-[0.9] tracking-tight mb-6">
-            Do arquivo
-            <br />
-            <span className="text-shimmer italic">à sua mão.</span>
-          </h1>
-          <p className="text-lg text-white/45 font-medium leading-relaxed max-w-xl mb-10">
-            A INOVAPRO3D transforma arquivos digitais em objetos reais com precisão industrial.
-            Catálogo pronto, produção no Pará, entrega em todo o Brasil.
+      {/* HERO */}
+      <section className="container-section pb-12 pt-10 sm:pb-16 sm:pt-14">
+        <div className="max-w-3xl">
+          <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+            Impressão 3D descomplicada
           </p>
-          <div className="flex flex-wrap gap-3">
+          <h1 className="mt-2 font-display text-[clamp(2rem,1.4rem+2.5vw,3.5rem)] font-bold leading-[1.06] tracking-tight text-foreground">
+            Do arquivo digital à peça na sua mão
+          </h1>
+          <p className="mt-4 max-w-xl text-base leading-relaxed text-secondary sm:text-lg">
+            Produção própria em Santa Maria do Pará — PA com acabamento calibrado, pagamento via Pix
+            e cartão pelo Mercado Pago e envio para todo o Brasil.
+          </p>
+          <div className="mt-6 flex flex-wrap gap-2.5">
             {[
-              { icon: <Ruler className="w-3.5 h-3.5" />, text: "Precisão ±0.2mm" },
-              { icon: <Clock className="w-3.5 h-3.5" />, text: "Produção em até 48h" },
-              { icon: <Package className="w-3.5 h-3.5" />, text: "Entrega nacional" },
-              { icon: <Shield className="w-3.5 h-3.5" />, text: "Garantia de qualidade" },
+              { icon: <Ruler className="h-4 w-4" />, text: "Precisão ±0,2 mm" },
+              { icon: <Clock className="h-4 w-4" />, text: "2 a 5 dias úteis sob encomenda" },
+              { icon: <Package className="h-4 w-4" />, text: "Envio nacional" },
+              { icon: <Shield className="h-4 w-4" />, text: "Garantia contra defeito" },
             ].map((chip) => (
               <div
                 key={chip.text}
-                className="flex items-center gap-2 px-4 py-2 rounded-full border border-white/10 bg-white/[0.03] text-[10px] font-black uppercase tracking-wider text-white/50"
+                className="inline-flex items-center gap-2 rounded-full border border-border bg-surface-card px-3.5 py-2 text-xs font-medium text-secondary"
               >
                 <span className="text-primary">{chip.icon}</span>
                 {chip.text}
               </div>
             ))}
           </div>
-        </motion.div>
-      </section>
-
-      {/* ─── WHAT IS 3D PRINTING ──────────────────────────────── */}
-      <section className="container-section pb-20">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-16 items-center">
-          <motion.div
-            initial={{ opacity: 0, x: -24 }}
-            whileInView={{ opacity: 1, x: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-          >
-            <p className="text-[9px] font-black uppercase tracking-[0.3em] text-primary/60 mb-4">
-              O que é isso?
-            </p>
-            <h2 className="font-display text-3xl sm:text-4xl font-black uppercase tracking-tight leading-tight mb-6">
-              Uma impressora que faz <span className="text-shimmer italic">objetos reais.</span>
-            </h2>
-            <div className="space-y-4 text-sm text-white/45 font-medium leading-relaxed">
-              <p>
-                Imagine uma impressora comum — mas em vez de tinta no papel, ela deposita plástico
-                derretido camada por camada, construindo um objeto tridimensional do zero.
-              </p>
-              <p>
-                Você escolhe o modelo (do nosso catálogo ou um personalizado), o material e a cor.
-                Nós configuramos a máquina, imprimimos, embalamos e entregamos na sua porta.
-              </p>
-              <p>
-                O resultado? Um objeto real, resistente e com acabamento de alta qualidade — seja
-                uma miniatura, uma peça funcional, um presente único ou um protótipo.
-              </p>
-            </div>
-          </motion.div>
-
-          {/* Placeholder para foto da impressora */}
-          <motion.div
-            initial={{ opacity: 0, x: 24 }}
-            whileInView={{ opacity: 1, x: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-          >
-            <div className="aspect-[4/3] w-full rounded-3xl bg-gradient-to-br from-primary/10 via-primary/5 to-transparent border border-primary/10 flex flex-col items-center justify-center gap-3">
-              <Box className="w-10 h-10 text-primary/25" />
-              <span className="text-xs font-black uppercase tracking-widest text-primary/30 text-center px-6">
-                Bambu Lab P2S
-              </span>
-              <span className="text-[10px] text-white/20 font-medium text-center px-8 leading-relaxed">
-                Impressora de alta velocidade — adicione uma foto real aqui no admin
-              </span>
-            </div>
-            <p className="text-[10px] text-white/20 font-medium mt-3 text-center italic">
-              Bambu Lab P2S — Impressora de alta velocidade e precisão industrial
-            </p>
-          </motion.div>
         </div>
       </section>
 
-      {/* ─── HOW IT WORKS STEPS ───────────────────────────────── */}
-      <section className="container-section pb-20">
-        <div className="mb-10">
-          <p className="text-[9px] font-black uppercase tracking-[0.3em] text-primary/60 mb-3">
+      {/* O QUE É + FOTO REAL */}
+      <section className="container-section pb-16">
+        <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-2 lg:gap-12">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+              O que é impressão 3D?
+            </p>
+            <h2 className="mt-1 font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+              Camada por camada até virar um objeto real
+            </h2>
+            <div className="mt-4 space-y-3 text-sm leading-relaxed text-secondary sm:text-base">
+              <p>
+                Em vez de imprimir tinta no papel, a impressora 3D deposita filamento termoplástico
+                aquecido camada por camada, formando peças tridimensionais firmes e bem definidas.
+              </p>
+              <p>
+                Você escolhe o modelo (do catálogo pronto ou um projeto próprio), define cor e
+                acabamento, e nós cuidamos da impressão, limpeza, revisão e embalagem.
+              </p>
+            </div>
+          </div>
+
+          <div>
+            <div className="aspect-[4/3] w-full overflow-hidden rounded-3xl border border-border bg-surface-card">
+              <img
+                src="/catalogo/decoracao-iluminacao/decoracao-iluminacao-01-640.webp"
+                alt="Peças reais impressas em 3D pela INOVA PRO 3D"
+                loading="lazy"
+                decoding="async"
+                className="h-full w-full object-cover"
+              />
+            </div>
+            <p className="mt-2.5 text-center text-xs text-dim">
+              Peça real produzida na oficina da INOVA PRO 3D em Santa Maria do Pará — PA.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* PASSO A PASSO */}
+      <section className="container-section pb-16">
+        <div className="mb-8">
+          <p className="text-xs font-semibold uppercase tracking-wider text-primary">
             Passo a passo
           </p>
-          <h2 className="font-display text-3xl sm:text-4xl font-black uppercase tracking-tight leading-tight">
-            Como fazer um pedido
+          <h2 className="mt-1 font-display text-2xl font-bold text-foreground sm:text-3xl">
+            Como fazer seu pedido
           </h2>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StepCard
             num="01"
-            icon={<Layers className="w-5 h-5" />}
+            icon={<Layers className="h-5 w-5" />}
             title="Escolha o modelo"
-            desc="Navegue pelo catálogo e encontre a peça que quer. Miniaturas, decoração, funcional, games — dezenas de opções."
+            desc="Navegue pelo catálogo pronto ou mande sua ideia ou arquivo STL/OBJ pelo WhatsApp."
           />
           <StepCard
             num="02"
-            icon={<Settings className="w-5 h-5" />}
-            title="Configure"
-            desc="Escolha o material (PLA Pro, Silk ou Matte), a cor e a quantidade. O preço atualiza na hora."
+            icon={<Settings className="h-5 w-5" />}
+            title="Escolha cor e acabamento"
+            desc="Selecione PLA Fosco, PLA Pro, PLA Silk, PETG ou TPU na cor desejada antes de adicionar ao carrinho."
           />
           <StepCard
             num="03"
-            icon={<Zap className="w-5 h-5" />}
-            title="Produzimos"
-            desc="Sua peça entra na fila de impressão. Você acompanha cada etapa em tempo real pelo painel."
+            icon={<Zap className="h-5 w-5" />}
+            title="Produzimos sua peça"
+            desc="Prazo médio de 2 a 5 dias úteis sob encomenda. Acompanhe o status em Meus Pedidos."
           />
           <StepCard
             num="04"
-            icon={<Package className="w-5 h-5" />}
-            title="Entregamos"
-            desc="Embalada com cuidado e enviada pelos Correios com código de rastreamento. Entrega em todo o Brasil."
+            icon={<Package className="h-5 w-5" />}
+            title="Entrega ou retirada"
+            desc="Retirada combinada em Santa Maria do Pará ou envio pelos Correios com rastreamento."
           />
         </div>
       </section>
 
-      {/* ─── MATERIALS ────────────────────────────────────────── */}
-      <section className="container-section pb-20">
-        <div className="mb-10">
-          <p className="text-[9px] font-black uppercase tracking-[0.3em] text-primary/60 mb-3">
+      {/* MATERIAIS */}
+      <section className="container-section pb-16">
+        <div className="mb-8">
+          <p className="text-xs font-semibold uppercase tracking-wider text-primary">
             Opções disponíveis
           </p>
-          <h2 className="font-display text-3xl sm:text-4xl font-black uppercase tracking-tight leading-tight">
-            Nossos materiais
+          <h2 className="mt-1 font-display text-2xl font-bold text-foreground sm:text-3xl">
+            Nossos materiais e acabamentos
           </h2>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <MaterialCard
-            color="#2563EB"
+            color="#6b7280"
+            name="PLA Fosco"
+            tag="Acabamento opaco"
+            desc="Visual discreto e moderno que suaviza naturalmente as linhas de camada."
+            best="Decoração, suportes e peças minimalistas"
+          />
+          <MaterialCard
+            color="#1d4ed8"
             name="PLA Pro"
-            tag="Padrão Premium"
-            desc="Acabamento brilhante, alta precisão de detalhes. O melhor custo-benefício para a maioria das peças."
-            best="Protótipos, decoração e uso geral"
+            tag="Padrão acetinado"
+            desc="Ótimo equilíbrio entre nitidez de detalhes, rigidez e custo-benefício."
+            best="Action figures, uso diário e protótipos"
           />
           <MaterialCard
-            color="#C0A080"
+            color="#ca8a04"
             name="PLA Silk"
-            tag="Efeito Metálico"
-            desc="Superfície sedosa que reflete a luz e disfarça as camadas de impressão. Aspecto premium e sofisticado."
-            best="Presentes, miniaturas colecionáveis"
+            tag="Efeito sedoso"
+            desc="Superfície com brilho metálico/acetinado que valoriza relevos e curvas."
+            best="Presentes, troféus e colecionáveis"
           />
           <MaterialCard
-            color="#888888"
-            name="PLA Matte"
-            tag="Acabamento Fosco"
-            desc="Visual opaco e sóbrio que esconde as linhas de impressão. Aparência mais profissional e moderna."
-            best="Objetos funcionais, decoração moderna"
+            color="#047857"
+            name="PETG Resistente"
+            tag="Uso funcional"
+            desc="Maior resistência mecânica e térmica para peças que sofrem esforço diário."
+            best="Suportes, ganchos e utilidades"
+          />
+          <MaterialCard
+            color="#1f242b"
+            name="TPU Flexível"
+            tag="Emborrachado"
+            desc="Material flexível com boa absorção de impacto para proteções e encaixes."
+            best="Capas, pés antiderrapantes e batentes"
           />
         </div>
       </section>
 
-      {/* ─── MACHINE SPECS ────────────────────────────────────── */}
-      <section className="container-section pb-20">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-16 items-center">
-          {/* Placeholder para foto de detalhe de peça impressa */}
-          <motion.div
-            initial={{ opacity: 0, x: -24 }}
-            whileInView={{ opacity: 1, x: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.6 }}
-          >
-            <div className="aspect-[4/3] w-full rounded-3xl bg-gradient-to-br from-white/5 via-white/[0.02] to-transparent border border-white/[0.08] flex flex-col items-center justify-center gap-3">
-              <Box className="w-10 h-10 text-white/10" />
-              <span className="text-xs font-black uppercase tracking-widest text-white/15 text-center px-6">
-                Close-up de peça impressa
-              </span>
-              <span className="text-[10px] text-white/10 font-medium text-center px-8 leading-relaxed">
-                Adicione uma foto de detalhe aqui no admin
-              </span>
+      {/* ESPECIFICAÇÕES */}
+      <section className="container-section pb-16">
+        <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-2 lg:gap-12">
+          <div>
+            <div className="aspect-[4/3] w-full overflow-hidden rounded-3xl border border-border bg-surface-card">
+              <img
+                src="/catalogo/action-figures-colecionaveis/action-figures-colecionaveis-01-640.webp"
+                alt="Detalhe de acabamento em miniatura impressa em 3D"
+                loading="lazy"
+                decoding="async"
+                className="h-full w-full object-cover"
+              />
             </div>
-            <p className="text-[10px] text-white/20 font-medium mt-3 text-center italic">
-              Detalhe de impressão — resolução de camada 0.1mm
+            <p className="mt-2.5 text-center text-xs text-dim">
+              Acabamento detalhado obtido com calibração contínua de extrusão e camadas.
             </p>
-          </motion.div>
+          </div>
 
-          <motion.div
-            initial={{ opacity: 0, x: 24 }}
-            whileInView={{ opacity: 1, x: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.6 }}
-          >
-            <p className="text-[9px] font-black uppercase tracking-[0.3em] text-primary/60 mb-4">
-              Nossa máquina
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+              Capacidade produtiva
             </p>
-            <h2 className="font-display text-3xl sm:text-4xl font-black uppercase tracking-tight leading-tight mb-8">
-              Bambu Lab P2S
-              <br />
-              <span className="text-shimmer italic">Grau industrial.</span>
+            <h2 className="mt-1 font-display text-2xl font-bold text-foreground sm:text-3xl">
+              Bambu Lab P2S — alta precisão
             </h2>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="mt-6 grid grid-cols-2 gap-3">
               {[
-                { label: "Volume máximo", value: "300×300×350mm" },
-                { label: "Precisão", value: "±0.2mm" },
-                { label: "Resolução", value: "até 0.05mm" },
-                { label: "Velocidade", value: "até 500mm/s" },
-                { label: "Temperatura max.", value: "320°C" },
-                { label: "Material", value: "PLA / PLA+" },
+                { label: "Volume máximo", value: "300×300×350 mm" },
+                { label: "Precisão média", value: "±0,2 mm" },
+                { label: "Camada mínima", value: "até 0,08 mm" },
+                { label: "Prazo sob encomenda", value: "2 a 5 dias úteis" },
+                { label: "Materiais", value: "PLA / PETG / TPU" },
+                { label: "Envio", value: "Todo o Brasil" },
               ].map((spec) => (
                 <div
                   key={spec.label}
-                  className="p-4 rounded-2xl bg-white/[0.03] border border-white/[0.06]"
+                  className="rounded-2xl border border-border bg-surface-card p-4"
                 >
-                  <p className="text-[8px] font-black uppercase tracking-widest text-white/25 mb-1">
-                    {spec.label}
-                  </p>
-                  <p className="text-sm font-black text-white font-mono">{spec.value}</p>
+                  <p className="text-xs font-medium text-dim">{spec.label}</p>
+                  <p className="mt-1 font-mono text-sm font-bold text-foreground">{spec.value}</p>
                 </div>
               ))}
             </div>
-          </motion.div>
+          </div>
         </div>
       </section>
 
-      {/* ─── PRODUCT EXAMPLES ─────────────────────────────────── */}
+      {/* EXEMPLOS DO CATÁLOGO */}
       {exampleProducts.length > 0 && (
-        <section className="container-section pb-20">
-          <div className="flex items-center justify-between mb-8">
+        <section className="container-section pb-16">
+          <div className="mb-6 flex items-center justify-between gap-3">
             <div>
-              <p className="text-[9px] font-black uppercase tracking-[0.3em] text-primary/60 mb-3">
+              <p className="text-xs font-semibold uppercase tracking-wider text-primary">
                 Exemplos reais
               </p>
-              <h2 className="font-display text-3xl font-black uppercase tracking-tight">
-                Do catálogo para as suas mãos
+              <h2 className="mt-1 font-display text-2xl font-bold text-foreground sm:text-3xl">
+                Destaques do catálogo
               </h2>
             </div>
             <Link
               to="/catalogo"
-              className="text-[9px] font-black uppercase tracking-widest text-white/30 hover:text-primary transition-colors flex items-center gap-1 shrink-0"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:text-primary-dark"
             >
-              Ver todos <ArrowRight className="w-3 h-3" />
+              Ver todos <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-            {exampleProducts.map((p, i) => (
-              <motion.div
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            {exampleProducts.map((p) => (
+              <Link
                 key={p.id}
-                initial={{ opacity: 0, y: 16 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: i * 0.07, duration: 0.4 }}
+                to={`/produto/${p.id}`}
+                className="group overflow-hidden rounded-2xl border border-border bg-surface-card transition-colors hover:border-primary/40"
               >
-                <Link
-                  to={`/produto/${p.id}`}
-                  className="block group rounded-2xl border border-white/[0.06] bg-white/[0.02] overflow-hidden hover:border-primary/30 transition-all"
-                >
-                  <div className="aspect-square overflow-hidden bg-black/30">
-                    <img
-                      src={p.images[0]}
-                      alt={p.name}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                      loading="lazy"
-                      decoding="async"
-                      referrerPolicy="no-referrer"
-                    />
-                  </div>
-                  <div className="p-3">
-                    <p className="text-[10px] font-black uppercase tracking-tight leading-tight line-clamp-2 text-white/60 group-hover:text-white transition-colors">
-                      {p.name}
-                    </p>
-                    <p className="text-xs font-mono font-black text-primary mt-1.5">
-                      R$ {p.basePrice?.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
-                    </p>
-                  </div>
-                </Link>
-              </motion.div>
+                <div className="aspect-square overflow-hidden bg-surface-elevated">
+                  <img
+                    src={p.images[0]}
+                    alt={p.name}
+                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </div>
+                <div className="p-3">
+                  <p className="line-clamp-2 text-xs font-semibold text-foreground">{p.name}</p>
+                  <p className="mt-1 font-mono text-xs font-bold text-primary">
+                    {formatBRL(p.basePrice || 0)}
+                  </p>
+                </div>
+              </Link>
             ))}
           </div>
         </section>
       )}
 
-      {/* ─── QUALITY / GUARANTEE ─────────────────────────────── */}
-      <section className="container-section pb-20">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      {/* GARANTIAS */}
+      <section className="container-section pb-16">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           {[
             {
-              icon: <CheckCircle2 className="w-5 h-5" />,
-              title: "Qualidade garantida",
-              desc: "Cada peça passa por inspeção visual antes de ser embalada. Se não atender ao padrão, reimprimimos.",
+              icon: <CheckCircle2 className="h-5 w-5" />,
+              title: "Qualidade conferida",
+              desc: "Cada peça passa por inspeção visual antes da embalagem. Se não atender ao padrão, reimprimimos.",
             },
             {
-              icon: <Shield className="w-5 h-5" />,
+              icon: <Shield className="h-5 w-5" />,
               title: "Embalagem reforçada",
-              desc: "Protegemos com espuma e caixa rígida para que sua peça chegue sem danos, seja qual for a distância.",
+              desc: "Proteção adequada para evitar avarias no transporte para qualquer região do país.",
             },
             {
-              icon: <Package className="w-5 h-5" />,
+              icon: <Package className="h-5 w-5" />,
               title: "Rastreamento incluso",
-              desc: "Código de rastreamento dos Correios enviado automaticamente quando seu pedido é despachado.",
+              desc: "Código de rastreamento dos Correios disponibilizado em Meus Pedidos após o despacho.",
             },
-          ].map((item, i) => (
-            <motion.div
+          ].map((item) => (
+            <div
               key={item.title}
-              initial={{ opacity: 0, y: 16 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ delay: i * 0.1, duration: 0.5 }}
-              className="p-6 rounded-3xl bg-white/[0.03] border border-white/[0.06] flex gap-4"
+              className="flex gap-4 rounded-2xl border border-border bg-surface-card p-5"
             >
-              <div className="w-10 h-10 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
                 {item.icon}
               </div>
               <div>
-                <h3 className="font-black text-sm uppercase tracking-tight mb-1.5">{item.title}</h3>
-                <p className="text-xs text-white/35 font-medium leading-relaxed">{item.desc}</p>
+                <h3 className="font-display text-sm font-bold text-foreground">{item.title}</h3>
+                <p className="mt-1 text-xs leading-relaxed text-secondary">{item.desc}</p>
               </div>
-            </motion.div>
+            </div>
           ))}
         </div>
       </section>
 
-      {/* ─── FAQ ─────────────────────────────────────────────── */}
-      <section className="container-section pb-20">
-        <div className="mb-10">
-          <p className="text-[9px] font-black uppercase tracking-[0.3em] text-primary/60 mb-3">
+      {/* FAQ */}
+      <section id="faq" className="container-section scroll-mt-24 pb-16">
+        <div className="mb-8">
+          <p className="text-xs font-semibold uppercase tracking-wider text-primary">
             Tire suas dúvidas
           </p>
-          <h2 className="font-display text-3xl sm:text-4xl font-black uppercase tracking-tight">
+          <h2 className="mt-1 font-display text-2xl font-bold text-foreground sm:text-3xl">
             Perguntas frequentes
           </h2>
         </div>
 
-        {/* Search */}
-        <div className="max-w-xl mb-10">
+        <div className="mb-8 max-w-xl">
           <div className="relative">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-white/25 pointer-events-none" />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-dim" />
             <input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Pesquisar dúvida..."
-              className="w-full h-12 pl-10 pr-10 rounded-2xl bg-white/[0.04] border border-white/[0.08] text-sm font-medium text-white placeholder-white/20 outline-none focus:border-primary/40 transition-colors"
+              aria-label="Pesquisar pergunta frequente"
+              className="min-h-12 w-full rounded-xl border border-border-strong bg-surface-card pl-10 pr-10 text-sm text-foreground outline-none transition-colors placeholder:text-subtle focus:border-primary"
             />
             {search && (
               <button
                 type="button"
+                aria-label="Limpar busca"
                 onClick={() => setSearch("")}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-white/30 hover:text-white transition-colors"
+                className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-dim hover:bg-surface-elevated hover:text-foreground"
               >
-                <X className="w-4 h-4" />
+                <X className="h-4 w-4" />
               </button>
             )}
           </div>
           {search && (
-            <p className="mt-2 text-[10px] font-black uppercase tracking-widest text-white/25">
+            <p className="mt-2 text-xs font-medium text-dim">
               {totalResults === 0
                 ? "Nenhum resultado"
-                : `${totalResults} resultado${totalResults !== 1 ? "s" : ""} encontrado${totalResults !== 1 ? "s" : ""}`}
+                : `${totalResults} resultado${totalResults !== 1 ? "s" : ""}`}
             </p>
           )}
         </div>
 
-        <AnimatePresence mode="popLayout">
-          {filtered.length === 0 ? (
-            <motion.div
-              key="empty"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="py-16 text-center"
+        {filtered.length === 0 ? (
+          <div className="rounded-2xl border border-border bg-surface-card py-12 text-center">
+            <HelpCircle className="mx-auto mb-3 h-8 w-8 text-dim" />
+            <p className="mb-4 text-sm font-medium text-secondary">
+              Nenhuma dúvida encontrada para “{search}”.
+            </p>
+            <a
+              href={waLink(`Olá INOVAPRO3D! Tenho uma dúvida: ${search}`)}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex min-h-11 items-center rounded-xl bg-primary px-5 text-xs font-semibold text-white hover:bg-primary-dark"
             >
-              <HelpCircle className="w-10 h-10 text-white/10 mx-auto mb-4" />
-              <p className="text-white/30 font-bold text-sm mb-6">
-                Nenhuma dúvida encontrada para "{search}"
-              </p>
-              <a
-                href={waLink(`Olá INOVAPRO3D! Tenho uma dúvida: ${search}`)}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-block px-6 py-3 rounded-2xl bg-primary/10 border border-primary/20 text-[10px] font-black uppercase tracking-widest text-primary hover:bg-primary/20 transition-colors"
-              >
-                Perguntar pelo WhatsApp
-              </a>
-            </motion.div>
-          ) : (
-            <div className="space-y-8">
-              {filtered.map((cat, i) => (
-                <motion.div
-                  key={cat.category}
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: i * 0.05 }}
-                >
-                  <div className="flex items-center gap-3 mb-3 pb-3 border-b border-white/[0.05]">
-                    <cat.icon className="w-4 h-4 text-primary" />
-                    <h3 className="text-[10px] font-black uppercase tracking-[0.3em] text-white/40">
-                      {cat.category}
-                    </h3>
-                    <span className="text-[9px] font-black text-white/15 bg-white/5 px-2 py-0.5 rounded-full">
-                      {cat.items.length}
-                    </span>
-                  </div>
-                  <div className="space-y-2">
-                    {cat.items.map((item, j) => (
-                      <FAQItem key={j} q={item.q} a={item.a} />
-                    ))}
-                  </div>
-                </motion.div>
-              ))}
-            </div>
-          )}
-        </AnimatePresence>
+              Perguntar pelo WhatsApp
+            </a>
+          </div>
+        ) : (
+          <div className="space-y-8">
+            {filtered.map((cat) => (
+              <div key={cat.category}>
+                <div className="mb-3 flex items-center gap-2.5 border-b border-border pb-2.5">
+                  <cat.icon className="h-4 w-4 text-primary" />
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-dim">
+                    {cat.category}
+                  </h3>
+                  <span className="rounded-full bg-surface-elevated px-2 py-0.5 font-mono text-xs font-medium text-dim">
+                    {cat.items.length}
+                  </span>
+                </div>
+                <div className="space-y-2.5">
+                  {cat.items.map((item) => (
+                    <FAQItem key={item.q} q={item.q} a={item.a} />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
-      {/* ─── CTA ─────────────────────────────────────────────── */}
-      <section className="container-section pb-12">
-        <div className="p-8 lg:p-12 rounded-[40px] bg-primary relative overflow-hidden">
-          <div className="absolute inset-0 bg-[linear-gradient(to_right,#ffffff08_1px,transparent_1px),linear-gradient(to_bottom,#ffffff08_1px,transparent_1px)] bg-[size:32px_32px] pointer-events-none" />
-          <div className="relative z-10 flex flex-col lg:flex-row items-center gap-8">
-            <div className="max-w-xl text-center lg:text-left">
-              <h2 className="text-2xl lg:text-4xl font-black font-display mb-4 text-white uppercase tracking-tighter leading-tight">
-                PRONTO PARA CRIAR
-                <br />
-                <span className="italic opacity-80 underline underline-offset-8">SEU OBJETO?</span>
-              </h2>
-              <p className="text-white text-sm font-medium mb-8 opacity-90">
-                Explore o catálogo e faça seu pedido agora. Qualquer dúvida, nossa equipe responde
-                em minutos pelo WhatsApp.
-              </p>
-              <div className="flex flex-col sm:flex-row gap-3 justify-center lg:justify-start">
-                <Link to="/catalogo">
-                  <Button className="bg-white text-primary rounded-xl h-12 px-8 font-black uppercase tracking-widest text-[10px]">
-                    VER CATÁLOGO <ArrowRight className="w-4 h-4 ml-1" />
-                  </Button>
-                </Link>
-                <a
-                  href={waLink("Olá INOVAPRO3D! Preciso de ajuda.")}
-                  target="_blank"
-                  rel="noreferrer"
+      {/* POLÍTICA DE PRIVACIDADE (LGPD) */}
+      <section id="privacidade" className="container-section scroll-mt-24 pb-12">
+        <div className="rounded-3xl border border-border bg-surface-card p-6 sm:p-8">
+          <div className="mb-4 flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <ShieldCheck className="h-5 w-5" />
+            </div>
+            <h2 className="font-display text-xl font-bold text-foreground sm:text-2xl">
+              Política de Privacidade e Cookies (LGPD)
+            </h2>
+          </div>
+          <div className="space-y-3 text-sm leading-relaxed text-secondary">
+            <p>
+              A INOVA PRO 3D coleta apenas os dados estritamente necessários para identificar sua
+              conta, registrar pedidos, emitir orçamentos, calcular entregas e enviar atualizações
+              sobre a produção.
+            </p>
+            <p>
+              Utilizamos cookies essenciais para o funcionamento do carrinho, tema escolhido e
+              sessão autenticada. Cookies de medição e estatísticas só são ativados mediante seu
+              consentimento explícito no aviso de cookies.
+            </p>
+            <p>
+              Você pode solicitar acesso, correção ou exclusão de seus dados pessoais a qualquer
+              momento pelos nossos canais de atendimento abaixo. Não vendemos nem compartilhamos
+              dados pessoais com terceiros fora dos provedores essenciais de pagamento, envio e
+              hospedagem.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* TERMOS DE USO */}
+      <section id="termos" className="container-section scroll-mt-24 pb-16">
+        <div className="rounded-3xl border border-border bg-surface-card p-6 sm:p-8">
+          <div className="mb-4 flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <FileText className="h-5 w-5" />
+            </div>
+            <h2 className="font-display text-xl font-bold text-foreground sm:text-2xl">
+              Termos de Uso, Produção e Garantia
+            </h2>
+          </div>
+          <div className="space-y-3 text-sm leading-relaxed text-secondary">
+            <p>
+              As peças impressas em 3D passam por processo aditivo (camada por camada), podendo
+              apresentar leves marcas características da tecnologia e discretas variações de
+              tonalidade conforme o lote do filamento.
+            </p>
+            <p>
+              O prazo médio de produção sob encomenda é de 2 a 5 dias úteis após a confirmação do
+              pagamento ou aprovação do orçamento. Valores pagos no Pix possuem desconto automático
+              exibido no checkout; compras no cartão são processadas via Mercado Pago com eventuais
+              juros da operadora conforme parcelamento selecionado.
+            </p>
+            <p>
+              Cancelamentos são aceitos antes do início da impressão. Caso a peça chegue avariada no
+              transporte ou com defeito de fabricação, garantimos a reimpressão e reenvio sem custo
+              mediante envio de foto pelo WhatsApp em até 7 dias corridos após o recebimento.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* CTA FINAL */}
+      <section className="container-section">
+        <div className="rounded-3xl bg-primary p-8 text-white sm:p-10">
+          <div className="max-w-2xl">
+            <h2 className="font-display text-2xl font-bold leading-tight sm:text-3xl">
+              Pronto para tirar sua peça do papel?
+            </h2>
+            <p className="mt-3 text-sm leading-relaxed text-blue-100 sm:text-base">
+              Explore o catálogo pronto ou fale direto com nossa equipe em Santa Maria do Pará pelo
+              WhatsApp.
+            </p>
+            <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+              <Link to="/catalogo">
+                <Button className="min-h-12 w-full bg-white text-primary hover:bg-blue-50 sm:w-auto">
+                  Ver catálogo <ArrowRight className="ml-2 h-4 w-4" />
+                </Button>
+              </Link>
+              <a
+                href={waLink("Olá INOVAPRO3D! Preciso de ajuda para escolher minha peça.")}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <Button
+                  variant="outline"
+                  className="min-h-12 w-full border-white/40 bg-transparent text-white hover:bg-white/15 sm:w-auto"
                 >
-                  <Button
-                    variant="outline"
-                    className="border-white/30 text-white hover:bg-white/10 rounded-xl h-12 px-8 font-black uppercase tracking-widest text-[10px]"
-                  >
-                    <MessageCircle className="w-4 h-4 mr-2" /> FALAR NO WHATSAPP
-                  </Button>
-                </a>
-              </div>
+                  <MessageCircle className="mr-2 h-4 w-4" /> Falar no WhatsApp
+                </Button>
+              </a>
             </div>
           </div>
         </div>

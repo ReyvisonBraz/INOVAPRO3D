@@ -11,3 +11,15 @@ input[type="number"]::-webkit-outer-spin-button {
   appearance: none;
   -webkit-appearance: none;
 }
+
+/* Evita zoom automático do iOS Safari em campos da vitrine pública abaixo de 640px */
+@media (max-width: 639px) {
+  :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not(.admin-input) {
+    font-size: 16px;
+  }
+
+  :is(.admin-workspace, .maker-screen)
+    :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]) {
+    font-size: revert-layer;
+  }
+}

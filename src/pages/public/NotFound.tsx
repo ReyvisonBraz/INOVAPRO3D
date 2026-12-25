@@ -1,99 +1,76 @@
-import { PageSEO } from "../../components/seo/PageSEO";
 import { Link } from "react-router-dom";
-import { motion } from "framer-motion";
 import { ArrowRight, Box, Home, MessageCircle } from "lucide-react";
+import { PageSEO } from "../../components/seo/PageSEO";
 import { Button } from "../../components/ui/Button";
+import { categoryNameToSlug } from "../../lib/categoryTree";
 import { waLink } from "../../lib/config";
 
-const quickLinks = [
-  { label: "Miniaturas", to: "/catalogo?categoria=Miniaturas" },
-  { label: "Decoração", to: "/catalogo?categoria=Decoração" },
-  { label: "Funcional", to: "/catalogo?categoria=Funcional" },
-  { label: "Educacional", to: "/catalogo?categoria=Educacional" },
-  { label: "Games", to: "/catalogo?categoria=Games" },
-];
+const quickLinks = ["Colecionáveis", "Decoração", "Utilidades", "Articulados", "Games"];
 
 export default function NotFound() {
   return (
-    <div className="min-h-[80vh] flex flex-col items-center justify-center text-center px-6 py-16">
+    <div className="flex min-h-[75vh] flex-col items-center justify-center px-6 py-16 text-center">
       <PageSEO
         title="Página não encontrada"
         description="A página que você procura não existe. Explore o catálogo de peças impressas em 3D ou fale com nosso suporte."
         path="/404"
         noindex
       />
-      <motion.div
-        initial={{ opacity: 0, y: 24 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-        className="max-w-lg mx-auto w-full"
-      >
-        <div className="w-20 h-20 mx-auto mb-8 rounded-[24px] border border-white/10 bg-white/[0.03] flex items-center justify-center">
-          <Box className="w-9 h-9 text-white/20" />
+      <div className="mx-auto w-full max-w-lg">
+        <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-2xl border border-border bg-surface-card text-primary">
+          <Box className="h-8 w-8" />
         </div>
 
-        <p className="text-[10px] font-black uppercase tracking-[0.3em] text-primary mb-4">
-          Erro 404
-        </p>
-
-        <h1 className="font-display text-5xl sm:text-7xl font-black uppercase leading-[0.9] tracking-tight text-white mb-6">
-          Página não
-          <br />
-          <span className="text-shimmer italic">encontrada.</span>
+        <p className="text-xs font-semibold uppercase tracking-wider text-primary">Erro 404</p>
+        <h1 className="mt-2 font-display text-4xl font-bold tracking-tight text-foreground sm:text-5xl">
+          Página não encontrada
         </h1>
-
-        <p className="text-white/40 font-medium text-base mb-10 max-w-sm mx-auto">
-          Essa página não existe ou foi movida. Explore nosso catálogo ou use os atalhos abaixo.
+        <p className="mx-auto mt-3 max-w-sm text-sm leading-relaxed text-secondary sm:text-base">
+          Essa página não existe ou foi movida. Volte ao início ou explore o catálogo abaixo.
         </p>
 
-        {/* Quick category chips */}
-        <div className="mb-10">
-          <p className="text-[9px] font-black uppercase tracking-[0.3em] text-white/20 mb-4">
+        <div className="mt-8">
+          <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-dim">
             Categorias populares
           </p>
-          <div className="flex flex-wrap gap-2 justify-center">
-            {quickLinks.map((link) => (
+          <div className="flex flex-wrap justify-center gap-2">
+            {quickLinks.map((label) => (
               <Link
-                key={link.label}
-                to={link.to}
-                className="px-4 py-2 rounded-full border border-white/10 bg-white/[0.03] text-[10px] font-black uppercase tracking-widest text-white/40 hover:text-white hover:border-primary/40 hover:bg-primary/5 transition-all"
+                key={label}
+                to={`/catalogo?categoria=${categoryNameToSlug(label)}`}
+                className="min-h-10 rounded-full border border-border bg-surface-card px-4 py-2 text-xs font-semibold text-secondary transition-colors hover:border-primary/40 hover:text-primary"
               >
-                {link.label}
+                {label}
               </Link>
             ))}
           </div>
         </div>
 
-        {/* Main actions */}
-        <div className="flex flex-col sm:flex-row gap-3 justify-center mb-8">
+        <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
           <Link to="/catalogo">
-            <Button className="h-14 px-8 rounded-2xl gap-2 text-[10px] font-black uppercase tracking-widest w-full sm:w-auto">
-              Ver catálogo <ArrowRight className="w-4 h-4" />
+            <Button className="min-h-12 w-full gap-2 px-6 sm:w-auto">
+              Ver catálogo <ArrowRight className="h-4 w-4" />
             </Button>
           </Link>
           <Link to="/">
-            <Button
-              variant="outline"
-              className="h-14 px-8 rounded-2xl gap-2 text-[10px] font-black uppercase tracking-widest w-full sm:w-auto"
-            >
-              <Home className="w-4 h-4" /> Início
+            <Button variant="outline" className="min-h-12 w-full gap-2 px-6 sm:w-auto">
+              <Home className="h-4 w-4" /> Voltar ao início
             </Button>
           </Link>
         </div>
 
-        {/* Help link */}
         <a
           href={waLink(
             "Olá INOVAPRO3D! Estava navegando e encontrei uma página que não existe. Podem me ajudar?",
           )}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-white/25 hover:text-primary transition-colors"
+          className="mt-6 inline-flex min-h-11 items-center gap-2 text-xs font-semibold text-secondary transition-colors hover:text-primary"
         >
-          <MessageCircle className="w-3.5 h-3.5" />
+          <MessageCircle className="h-4 w-4" />
           Falar com suporte
         </a>
-      </motion.div>
+      </div>
     </div>
   );
 }

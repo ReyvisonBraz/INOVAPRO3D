@@ -62,7 +62,8 @@ export function derivePaymentSummary(
       isPartial: false,
       isOnHold: true,
       paymentTermsLabel,
-      badgeClassName: "border-red-400/30 bg-red-500/15 text-red-300",
+      badgeClassName:
+        "border-red-500/30 bg-red-500/12 text-red-800 dark:border-red-400/30 dark:bg-red-500/15 dark:text-red-300",
     };
   }
 
@@ -86,7 +87,8 @@ export function derivePaymentSummary(
       isPartial: false,
       isOnHold: false,
       paymentTermsLabel,
-      badgeClassName: "border-emerald-400/30 bg-emerald-500/15 text-emerald-300",
+      badgeClassName:
+        "border-emerald-600/30 bg-emerald-500/12 text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-500/15 dark:text-emerald-300",
     };
   }
 
@@ -103,7 +105,8 @@ export function derivePaymentSummary(
       isPartial: true,
       isOnHold: false,
       paymentTermsLabel,
-      badgeClassName: "border-sky-400/30 bg-sky-500/15 text-sky-300",
+      badgeClassName:
+        "border-sky-600/30 bg-sky-500/12 text-sky-800 dark:border-sky-400/30 dark:bg-sky-500/15 dark:text-sky-300",
     };
   }
 
@@ -119,7 +122,8 @@ export function derivePaymentSummary(
     isPartial: false,
     isOnHold: false,
     paymentTermsLabel,
-    badgeClassName: "border-amber-400/30 bg-amber-500/10 text-amber-300",
+    badgeClassName:
+      "border-amber-600/30 bg-amber-500/12 text-amber-900 dark:border-amber-400/30 dark:bg-amber-500/10 dark:text-amber-300",
   };
 }
 
@@ -152,16 +156,25 @@ export const CUSTOMER_PRODUCTION_LABELS: Record<OrderStatus, string> = {
 };
 
 export const PRODUCTION_STAGE_COLORS: Record<OrderStatus, string> = {
-  PENDING_PAYMENT: "border-amber-400/25 bg-amber-500/10 text-amber-300",
-  PAID: "border-emerald-400/25 bg-emerald-500/10 text-emerald-300",
-  QUEUE: "border-blue-400/25 bg-blue-500/10 text-blue-300",
-  SLICING: "border-indigo-400/25 bg-indigo-500/10 text-indigo-300",
-  PRINTING: "border-sky-400/25 bg-sky-500/10 text-sky-300",
-  FINISHING: "border-cyan-400/25 bg-cyan-500/10 text-cyan-300",
-  READY: "border-teal-400/25 bg-teal-500/10 text-teal-300",
-  SHIPPED: "border-blue-400/30 bg-blue-500/15 text-blue-200",
-  COMPLETED: "border-emerald-400/30 bg-emerald-500/15 text-emerald-200",
-  CANCELED: "border-red-400/25 bg-red-500/10 text-red-300",
+  PENDING_PAYMENT:
+    "border-amber-600/30 bg-amber-500/12 text-amber-900 dark:border-amber-400/25 dark:bg-amber-500/10 dark:text-amber-300",
+  PAID: "border-emerald-600/30 bg-emerald-500/12 text-emerald-800 dark:border-emerald-400/25 dark:bg-emerald-500/10 dark:text-emerald-300",
+  QUEUE:
+    "border-blue-600/30 bg-blue-500/12 text-blue-800 dark:border-blue-400/25 dark:bg-blue-500/10 dark:text-blue-300",
+  SLICING:
+    "border-indigo-600/30 bg-indigo-500/12 text-indigo-800 dark:border-indigo-400/25 dark:bg-indigo-500/10 dark:text-indigo-300",
+  PRINTING:
+    "border-sky-600/30 bg-sky-500/12 text-sky-800 dark:border-sky-400/25 dark:bg-sky-500/10 dark:text-sky-300",
+  FINISHING:
+    "border-cyan-600/30 bg-cyan-500/12 text-cyan-800 dark:border-cyan-400/25 dark:bg-cyan-500/10 dark:text-cyan-300",
+  READY:
+    "border-teal-600/30 bg-teal-500/12 text-teal-800 dark:border-teal-400/25 dark:bg-teal-500/10 dark:text-teal-300",
+  SHIPPED:
+    "border-blue-600/35 bg-blue-500/15 text-blue-900 dark:border-blue-400/30 dark:bg-blue-500/15 dark:text-blue-200",
+  COMPLETED:
+    "border-emerald-600/35 bg-emerald-500/15 text-emerald-900 dark:border-emerald-400/30 dark:bg-emerald-500/15 dark:text-emerald-200",
+  CANCELED:
+    "border-red-600/30 bg-red-500/12 text-red-800 dark:border-red-400/25 dark:bg-red-500/10 dark:text-red-300",
 };
 
 const NEXT_STAGE_MAP: Record<OrderStatus, OrderStatus | null> = {

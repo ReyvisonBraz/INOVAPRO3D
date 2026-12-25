@@ -106,6 +106,7 @@ export default function Checkout() {
         productId: i.productId,
         materialId: i.materialId,
         quantity: i.quantity,
+        ...(i.options ? { options: i.options } : {}),
       }));
 
       // Nome e e-mail não são enviados: o servidor os obtém do token verificado.
@@ -226,22 +227,18 @@ export default function Checkout() {
 
   if (items.length === 0 && step !== 3) {
     return (
-      <div className="min-h-[70vh] flex flex-col items-center justify-center text-center p-6 max-w-xl mx-auto">
-        <div className="w-20 h-20 rounded-full bg-white/5 flex items-center justify-center mb-8">
-          <Package className="w-8 h-8 text-white/20" />
+      <div className="mx-auto flex min-h-[70vh] max-w-xl flex-col items-center justify-center p-6 text-center">
+        <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-2xl border border-border bg-surface-card text-dim">
+          <Package className="h-8 w-8" />
         </div>
-        <h2 className="text-2xl sm:text-4xl font-display font-black mb-4 uppercase tracking-tight">
+        <h2 className="font-display text-2xl font-bold text-foreground sm:text-3xl">
           Seu carrinho está vazio
         </h2>
-        <p className="text-white/40 mb-12 font-medium">
-          Adicione um produto ao carrinho para finalizar seu pedido.
+        <p className="mb-8 mt-2 text-sm text-secondary">
+          Adicione uma peça do catálogo para finalizar seu pedido.
         </p>
-        <Button
-          onClick={() => navigate("/catalogo")}
-          size="lg"
-          className="h-16 px-10 rounded-2xl gap-2 font-black uppercase"
-        >
-          EXPLORAR CATÁLOGO <ChevronRight className="w-4 h-4" />
+        <Button onClick={() => navigate("/catalogo")} size="lg" className="min-h-12 gap-2">
+          Explorar catálogo <ChevronRight className="h-4 w-4" />
         </Button>
       </div>
     );
@@ -255,37 +252,29 @@ export default function Checkout() {
       ]
     : [
         { n: 1 as const, label: "Revisão" },
-        { n: 3 as const, label: "Pedido recebido" },
+        { n: 3 as const, label: "Recebido" },
       ];
 
   return (
-    <div className="px-5 lg:px-12 py-8 sm:py-12 max-w-7xl mx-auto min-h-screen">
+    <div className="mx-auto min-h-screen max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
       <PageSEO
         title="Finalizar Pedido"
         description="Confirme seu pedido de impressão 3D com pagamento seguro."
         path="/checkout"
         noindex
       />
-      <div className="flex flex-col md:flex-row items-center md:items-start justify-between mb-8 sm:mb-10 gap-6">
+      <div className="mb-8 flex flex-col items-center justify-between gap-6 md:flex-row md:items-start">
         <div className="text-center md:text-left">
-          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black font-display uppercase tracking-tight mb-2 leading-none">
-            {step === 1 ? (
-              <>
-                Revise seu <span className="text-shimmer italic">pedido.</span>
-              </>
-            ) : step === 2 ? (
-              <>
-                Escolha o <span className="text-shimmer italic">pagamento.</span>
-              </>
-            ) : (
-              <>
-                Pedido <span className="text-shimmer italic">confirmado.</span>
-              </>
-            )}
-          </h1>
-          <p className="text-white/40 font-medium text-sm sm:text-base">
+          <h1 className="font-display text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
             {step === 1
-              ? "Revise os itens e confirme seu pedido."
+              ? "Revise seu pedido"
+              : step === 2
+                ? "Escolha o pagamento"
+                : "Pedido confirmado"}
+          </h1>
+          <p className="mt-1.5 text-sm text-secondary sm:text-base">
+            {step === 1
+              ? "Confira itens, cor, acabamento e confirme seu pedido."
               : step === 2
                 ? "Gere o Pix e pague com segurança pelo aplicativo do seu banco."
                 : "Seu pedido foi registrado com sucesso."}
@@ -293,7 +282,7 @@ export default function Checkout() {
         </div>
         <nav
           aria-label="Etapas do pedido"
-          className="flex items-center gap-3 sm:gap-4 bg-white/[0.03] p-4 sm:p-0 sm:bg-transparent rounded-3xl border border-white/5 sm:border-0"
+          className="rounded-2xl border border-border bg-surface-card p-3 sm:border-0 sm:bg-transparent sm:p-0"
         >
           <ol className="flex items-center gap-3 sm:gap-4">
             {steps.map(({ n: s, label }, idx) => (
@@ -304,32 +293,28 @@ export default function Checkout() {
                 >
                   <div
                     aria-hidden="true"
-                    className={`w-11 h-11 sm:w-12 sm:h-12 rounded-[14px] flex items-center justify-center text-sm sm:text-base font-black transition-all ${
+                    className={`flex h-11 w-11 items-center justify-center rounded-xl text-sm font-bold transition-colors ${
                       step === s
-                        ? "bg-primary text-white scale-110 shadow-xl shadow-primary/20"
+                        ? "bg-primary text-white"
                         : step > s
-                          ? "bg-green-500 text-white"
-                          : "bg-white/5 text-white/20"
+                          ? "bg-buy text-white"
+                          : "bg-surface-elevated text-dim"
                     }`}
                   >
-                    {step > s ? <CheckCircle2 className="w-5 h-5" /> : `0${s}`}
+                    {step > s ? <CheckCircle2 className="h-5 w-5" /> : `0${idx + 1}`}
                   </div>
-                  {/* `sr-only` mantém o rótulo audível por leitor de tela no celular; `hidden`
-                      o removeria da árvore de acessibilidade, não só da tela. O estado
-                      (concluída/atual) fica sempre só para leitor — visualmente já é a cor. */}
                   <span
-                    className={`text-[9px] font-black uppercase tracking-widest sr-only sm:not-sr-only ${step === s ? "text-primary" : step > s ? "text-green-500" : "text-white/20"}`}
+                    className={`sr-only text-xs font-semibold sm:not-sr-only ${
+                      step === s ? "text-primary" : step > s ? "text-buy" : "text-dim"
+                    }`}
                   >
                     {label}
-                  </span>
-                  <span className="sr-only">
-                    {step > s ? " — concluída" : step === s ? " — etapa atual" : " — pendente"}
                   </span>
                 </li>
                 {idx < steps.length - 1 && (
                   <li
                     aria-hidden="true"
-                    className={`w-6 sm:w-8 h-[2px] rounded-full mb-4 ${step > s ? "bg-green-500" : "bg-white/10"}`}
+                    className={`mb-4 h-0.5 w-6 rounded-full sm:w-8 ${step > s ? "bg-buy" : "bg-border-strong"}`}
                   />
                 )}
               </Fragment>
@@ -338,114 +323,133 @@ export default function Checkout() {
         </nav>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-16 items-start pb-32 lg:pb-0">
-        <div className="lg:col-span-8 order-2 lg:order-1">
+      <div className="grid grid-cols-1 items-start gap-8 pb-32 lg:grid-cols-12 lg:gap-10 lg:pb-0">
+        <div className="order-2 lg:order-1 lg:col-span-8">
           {step === 1 && (
-            <div className="space-y-8">
-              <section className="space-y-6">
-                <h3 className="text-[10px] sm:text-xs font-black uppercase tracking-[0.3em] text-primary flex items-center gap-3">
-                  <Package className="w-4 h-4" /> Revisar Pedido
-                </h3>
+            <div className="space-y-6">
+              <section className="space-y-4">
+                <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary">
+                  <Package className="h-4 w-4" /> Itens do pedido
+                </h2>
 
                 <div className="space-y-3">
-                  {items.map((item) => (
-                    <div
-                      key={item.id}
-                      className="flex items-center gap-3 sm:gap-4 p-4 rounded-2xl bg-white/[0.02] border border-white/5"
-                    >
-                      {item.image && (
-                        <img
-                          src={item.image}
-                          loading="lazy"
-                          alt={item.name}
-                          className="w-14 h-14 rounded-xl object-cover shrink-0"
-                        />
-                      )}
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-bold truncate tracking-tight">{item.name}</p>
-                        <div className="mt-2 flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => updateQuantity(item.id, -1)}
-                            aria-label="Diminuir quantidade"
-                            className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 text-white/50 hover:text-white"
-                          >
-                            <Minus className="h-3 w-3" />
-                          </button>
-                          <span className="w-8 text-center text-xs font-black">
-                            {item.quantity}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => updateQuantity(item.id, 1)}
-                            aria-label="Aumentar quantidade"
-                            className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 text-white/50 hover:text-white"
-                          >
-                            <Plus className="h-3 w-3" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => removeItem(item.id)}
-                            aria-label="Remover produto"
-                            className="ml-2 flex h-9 w-9 items-center justify-center rounded-lg text-white/30 hover:bg-red-500/10 hover:text-red-400"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                  {items.map((item) => {
+                    const colorHex =
+                      typeof item.options?.colorHex === "string" ? item.options.colorHex : null;
+                    const materialLabel =
+                      typeof item.options?.material === "string" ? item.options.material : null;
+                    return (
+                      <div
+                        key={item.id}
+                        className="flex items-center gap-3 rounded-2xl border border-border bg-surface-card p-4 sm:gap-4"
+                      >
+                        {item.image && (
+                          <img
+                            src={item.image}
+                            loading="lazy"
+                            alt={item.name}
+                            className="h-16 w-16 shrink-0 rounded-xl border border-border object-cover"
+                          />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold text-foreground">
+                            {item.name}
+                          </p>
+                          {materialLabel && (
+                            <p className="mt-0.5 flex items-center gap-1.5 text-xs text-dim">
+                              {colorHex && (
+                                <span
+                                  className="inline-block h-2.5 w-2.5 shrink-0 rounded-full border border-border-strong"
+                                  style={{ backgroundColor: colorHex }}
+                                  aria-hidden="true"
+                                />
+                              )}
+                              <span className="truncate">{materialLabel}</span>
+                            </p>
+                          )}
+                          <div className="mt-2.5 flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => updateQuantity(item.id, -1)}
+                              aria-label="Diminuir quantidade"
+                              className="flex h-9 w-9 items-center justify-center rounded-lg border border-border-strong bg-surface text-foreground hover:bg-surface-elevated"
+                            >
+                              <Minus className="h-3.5 w-3.5" />
+                            </button>
+                            <span className="w-8 text-center font-mono text-xs font-bold text-foreground">
+                              {item.quantity}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => updateQuantity(item.id, 1)}
+                              aria-label="Aumentar quantidade"
+                              className="flex h-9 w-9 items-center justify-center rounded-lg border border-border-strong bg-surface text-foreground hover:bg-surface-elevated"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => removeItem(item.id)}
+                              aria-label="Remover produto"
+                              className="ml-1 flex h-9 w-9 items-center justify-center rounded-lg text-dim hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
                         </div>
+                        <p className="shrink-0 font-mono text-sm font-bold text-foreground">
+                          {(item.price * item.quantity).toLocaleString("pt-BR", {
+                            style: "currency",
+                            currency: "BRL",
+                          })}
+                        </p>
                       </div>
-                      <p className="text-sm font-mono font-black text-white/70 shrink-0">
-                        {(item.price * item.quantity).toLocaleString("pt-BR", {
-                          style: "currency",
-                          currency: "BRL",
-                        })}
-                      </p>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </section>
 
               {!mpEnabled && (
-                <div className="p-6 rounded-[24px] bg-primary/5 border border-primary/15 flex gap-4">
-                  <MessageCircle className="w-6 h-6 text-primary shrink-0" />
+                <div className="flex gap-3.5 rounded-2xl border border-primary/20 bg-primary/8 p-5">
+                  <MessageCircle className="h-5 w-5 shrink-0 text-primary" />
                   <div className="space-y-1">
-                    <p className="text-sm font-black text-white uppercase tracking-widest">
+                    <p className="text-sm font-semibold text-foreground">
                       Como funciona depois do pedido
                     </p>
-                    <p className="text-[11px] text-white/55 leading-relaxed font-medium">
+                    <p className="text-xs leading-relaxed text-secondary">
                       Recebemos sua solicitação, confirmamos produção e entrega e enviamos as opções
-                      de pagamento. Nenhuma cobrança acontece agora.
+                      de pagamento (Pix ou cartão). Nenhuma cobrança acontece agora.
                     </p>
                   </div>
                 </div>
               )}
 
               {!user && (
-                <div className="p-5 rounded-[24px] bg-primary/5 border border-primary/15 flex gap-4">
-                  <Lock className="w-5 h-5 text-primary shrink-0 mt-0.5" />
-                  <p className="text-[11px] text-white/55 leading-relaxed font-medium">
-                    Entre com Google para salvar e acompanhar o pedido em{" "}
-                    <span className="text-white">Meus Pedidos</span>.
+                <div className="flex gap-3.5 rounded-2xl border border-border bg-surface-card p-5">
+                  <Lock className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+                  <p className="text-xs leading-relaxed text-secondary">
+                    Entre com sua conta Google para salvar e acompanhar o pedido em{" "}
+                    <span className="font-semibold text-foreground">Meus Pedidos</span>.
                   </p>
                 </div>
               )}
 
-              <div className="flex flex-col sm:flex-row gap-4">
+              <div className="flex flex-col gap-3 sm:flex-row">
                 <Button
                   variant="outline"
-                  className="h-16 sm:h-20 rounded-2xl sm:rounded-3xl flex-1 text-sm font-black uppercase tracking-widest border-white/10"
+                  className="min-h-13 flex-1 rounded-xl"
                   onClick={() => navigate("/catalogo")}
                 >
-                  Continuar Comprando
+                  Continuar comprando
                 </Button>
                 <Button
-                  isShimmer
                   size="lg"
                   loading={loading || authLoading}
-                  className="h-16 sm:h-20 rounded-2xl sm:rounded-3xl flex-[2] gap-4 text-lg sm:text-xl font-display font-black uppercase tracking-tight"
+                  className="min-h-13 flex-[2] gap-2 rounded-xl"
                   onClick={handleCompleteOrder}
                 >
-                  {user ? "CONTINUAR" : "ENTRAR E CONTINUAR"}{" "}
-                  <ArrowRight className="w-5 h-5 sm:w-6 sm:h-6" />
+                  {user ? "Confirmar pedido" : "Entrar e continuar"}{" "}
+                  <ArrowRight className="h-5 w-5" />
                 </Button>
               </div>
             </div>
@@ -469,135 +473,126 @@ export default function Checkout() {
           )}
 
           {step === 3 && (
-            <div className="text-center py-16 flex flex-col items-center">
-              <div className="relative mb-12">
-                <div className="absolute inset-0 bg-primary/20 blur-3xl rounded-full animate-pulse" />
-                <div className="w-32 h-32 rounded-[40px] bg-primary text-white flex items-center justify-center relative border-4 border-white/10 shadow-2xl">
-                  <CheckCircle2 className="w-16 h-16" />
-                </div>
+            <div className="flex flex-col items-center py-12 text-center">
+              <div className="mb-8 flex h-24 w-24 items-center justify-center rounded-3xl bg-buy text-white shadow-lg">
+                <CheckCircle2 className="h-12 w-12" />
               </div>
-              <h2 className="text-5xl lg:text-7xl font-display font-black mb-6 uppercase tracking-tighter leading-none">
-                {mpEnabled ? "Pagamento" : "Pedido"} <br /> Confirmado.
+              <h2 className="font-display text-3xl font-bold tracking-tight text-foreground sm:text-5xl">
+                {mpEnabled ? "Pagamento confirmado" : "Pedido registrado"}
               </h2>
-              <p className="text-xl text-white/40 font-medium mb-4 leading-relaxed max-w-md">
+              <p className="mt-4 max-w-md text-base text-secondary">
                 Seu pedido{" "}
-                <span className="text-primary">#{createdOrderId?.slice(0, 10).toUpperCase()}</span>{" "}
-                foi {mpEnabled ? "pago e" : ""} registrado.
+                <span className="font-mono font-bold text-primary">
+                  #{createdOrderId?.slice(0, 10).toUpperCase()}
+                </span>{" "}
+                foi {mpEnabled ? "pago e " : ""}registrado com sucesso.
               </p>
-              <p className="text-sm text-white/50 font-medium mb-12 leading-relaxed max-w-md">
+              <p className="mb-8 mt-2 max-w-md text-sm text-secondary">
                 {mpEnabled
-                  ? "Acompanhe o status do pedido em Meus Pedidos."
-                  : "Entraremos em contato em breve para combinar pagamento e entrega. Acompanhe pelo WhatsApp ou em Meus Pedidos."}
+                  ? "Acompanhe cada etapa em Meus Pedidos."
+                  : "Entraremos em contato para combinar pagamento e entrega. Acompanhe pelo WhatsApp ou em Meus Pedidos."}
               </p>
-              <div className="flex flex-col sm:flex-row gap-6 w-full max-w-2xl">
+              <div className="flex w-full max-w-md flex-col gap-3 sm:flex-row">
                 <Button
                   variant="outline"
-                  className="h-16 px-8 rounded-2xl flex-1 text-xs font-black uppercase tracking-widest border-white/5"
+                  className="min-h-12 flex-1 rounded-xl"
                   onClick={() => navigate("/meus-pedidos")}
                 >
-                  ACOMPANHAR PEDIDO
+                  Acompanhar pedido
                 </Button>
-                <Button
-                  className="h-16 px-8 rounded-2xl flex-1 text-xs font-black uppercase tracking-widest"
-                  onClick={() => navigate("/")}
-                >
-                  VOLTAR PARA HOME
+                <Button className="min-h-12 flex-1 rounded-xl" onClick={() => navigate("/")}>
+                  Voltar ao início
                 </Button>
               </div>
             </div>
           )}
         </div>
 
-        <aside className="lg:col-span-4 lg:sticky lg:top-28 order-1 lg:order-2">
-          <div className="rounded-[32px] sm:rounded-[40px] bg-white/[0.03] border border-white/5 overflow-hidden p-1">
-            <div className="bg-surface rounded-[30px] sm:rounded-[38px] p-6 sm:p-10 space-y-6 sm:space-y-10">
-              <h3 className="text-[10px] sm:text-xs font-black uppercase tracking-[0.3em] text-primary flex items-center gap-3 mb-4 sm:mb-8">
-                <Package className="w-4 h-4" /> Resumo do pedido
-              </h3>
-              <div className="space-y-3 text-xs text-white/45">
-                <div className="flex justify-between">
-                  <span>Produtos</span>
-                  <span>{items.reduce((sum, item) => sum + item.quantity, 0)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Entrega</span>
-                  <span>A combinar</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Pagamento</span>
-                  <span>{mpEnabled ? "Mercado Pago" : "Após confirmação"}</span>
-                </div>
+        <aside className="order-1 lg:order-2 lg:col-span-4 lg:sticky lg:top-24">
+          <div className="rounded-3xl border border-border bg-surface-card p-6 sm:p-7">
+            <h2 className="mb-5 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary">
+              <Package className="h-4 w-4" /> Resumo do pedido
+            </h2>
+            <div className="space-y-3 text-sm text-secondary">
+              <div className="flex justify-between">
+                <span>Itens</span>
+                <span className="font-mono font-semibold text-foreground">
+                  {items.reduce((sum, item) => sum + item.quantity, 0)}
+                </span>
               </div>
+              <div className="flex justify-between">
+                <span>Entrega</span>
+                <span className="font-medium text-foreground">A combinar</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Pagamento</span>
+                <span className="font-medium text-foreground">
+                  {mpEnabled ? "Pix (Mercado Pago)" : "Após confirmação"}
+                </span>
+              </div>
+            </div>
 
-              <div className="pt-6 border-t border-white/5 space-y-3 sm:space-y-4">
-                {confirmedTotals && (
-                  <div className="space-y-3 text-xs">
-                    <div className="flex justify-between text-white/45">
-                      <span>Subtotal</span>
-                      <span>
-                        {confirmedTotals.subtotal.toLocaleString("pt-BR", {
+            <div className="mt-6 space-y-3 border-t border-border pt-5">
+              {confirmedTotals && (
+                <div className="space-y-2 text-sm">
+                  <div className="flex justify-between text-secondary">
+                    <span>Subtotal</span>
+                    <span className="font-mono">
+                      {confirmedTotals.subtotal.toLocaleString("pt-BR", {
+                        style: "currency",
+                        currency: "BRL",
+                      })}
+                    </span>
+                  </div>
+                  {confirmedTotals.discount > 0 && (
+                    <div className="flex justify-between font-medium text-buy">
+                      <span>Desconto no Pix</span>
+                      <span className="font-mono">
+                        −
+                        {confirmedTotals.discount.toLocaleString("pt-BR", {
                           style: "currency",
                           currency: "BRL",
                         })}
                       </span>
                     </div>
-                    {confirmedTotals.discount > 0 && (
-                      <div className="flex justify-between text-emerald-400">
-                        <span>Desconto no Pix</span>
-                        <span>
-                          −
-                          {confirmedTotals.discount.toLocaleString("pt-BR", {
-                            style: "currency",
-                            currency: "BRL",
-                          })}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                )}
-                <div className="pt-4 sm:pt-6">
-                  <p className="text-[10px] sm:text-xs font-black uppercase tracking-widest text-white/30 mb-2">
-                    Total
-                  </p>
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-base sm:text-lg text-white/40 font-mono">R$</span>
-                    <p className="text-4xl sm:text-5xl font-display font-black text-shimmer leading-none">
-                      {checkoutTotal.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
-                    </p>
-                  </div>
-                  {!mpEnabled && (
-                    <p className="mt-4 text-[10px] font-bold leading-relaxed text-white/35">
-                      Nenhum pagamento será realizado ao enviar esta solicitação.
-                    </p>
                   )}
                 </div>
+              )}
+              <div className="pt-2">
+                <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-dim">
+                  Total
+                </p>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="font-mono text-base font-semibold text-dim">R$</span>
+                  <p className="font-mono text-4xl font-bold leading-none text-foreground">
+                    {checkoutTotal.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                  </p>
+                </div>
+                {!mpEnabled && (
+                  <p className="mt-3 text-xs leading-relaxed text-dim">
+                    Nenhum pagamento será cobrado ao enviar esta solicitação.
+                  </p>
+                )}
               </div>
             </div>
-          </div>
-          <div className="mt-6 sm:mt-8 text-center hidden lg:block">
-            <p className="text-[8px] font-black uppercase tracking-[0.4em] text-white/10 italic">
-              Acompanhamento disponível em Meus Pedidos
-            </p>
           </div>
         </aside>
 
         {step === 1 && (
-          <div className="lg:hidden fixed bottom-0 left-0 right-0 p-4 bg-surface/80 backdrop-blur-xl border-t border-white/10 z-[50]">
-            <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
+          <div className="fixed inset-x-0 bottom-0 z-[50] border-t border-border bg-surface-card px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-4px_20px_rgba(15,23,42,0.08)] lg:hidden">
+            <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
               <div>
-                <p className="text-[8px] font-black uppercase tracking-widest text-white/30 mb-1">
-                  Total
-                </p>
-                <p className="text-2xl font-display font-black text-primary">
+                <p className="text-xs font-medium text-dim">Total</p>
+                <p className="font-mono text-2xl font-bold text-foreground">
                   {total.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
                 </p>
               </div>
               <Button
                 onClick={handleCompleteOrder}
                 loading={loading || authLoading}
-                className="h-14 px-8 rounded-2xl text-[10px] font-black uppercase tracking-[0.1em]"
+                className="min-h-12 rounded-xl px-6 text-sm font-semibold"
               >
-                {user ? "CONTINUAR" : "ENTRAR"}
+                {user ? "Continuar" : "Entrar"}
               </Button>
             </div>
           </div>

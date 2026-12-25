@@ -156,6 +156,7 @@ export async function createAuthoritativeOrder({
       price: l.unitPrice,
       quantity: l.quantity,
       type: "PRODUCT",
+      ...(l.options ? { options: l.options } : {}),
     }));
 
     const identity = await resolveTrustedIdentity(adminDb, uid, decodedIdentity);

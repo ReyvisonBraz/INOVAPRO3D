@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useCallback } from "react";
+import { useMemo, useState, useCallback } from "react";
 import { PageSEO } from "../../components/seo/PageSEO";
 import { Search, ShoppingCart, Box, ChevronRight, ChevronLeft } from "lucide-react";
 import { useFirestoreCollection } from "../../hooks/useFirestoreCollection";
@@ -6,7 +6,6 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useCart } from "../../contexts/CartContext";
 import { toast } from "sonner";
 import { useSearchParams } from "react-router-dom";
-import { Reveal } from "../../components/ui/Reveal";
 import { ProductCard } from "../../components/ui/ProductCard";
 import {
   getCategoryPath,
@@ -15,30 +14,33 @@ import {
   findCategoryBySlug,
 } from "../../lib/categoryTree";
 import { filterProductsByCategory } from "../../lib/productCategory";
-import type { Product, ShowcaseItem, Category } from "../../types/domain";
+import type { Product, ShowcaseItem, Category, FirestoreDate } from "../../types/domain";
 
-// ── Main Catalog ──────────────────────────────────────────────────────────────
-
-/** Produtos exibidos por categoria na visão "TODOS" antes do "ver todos". */
 const GROUP_PREVIEW_LIMIT = 6;
+
+function createdAtSeconds(value?: FirestoreDate): number {
+  if (!value) return 0;
+  if (typeof value === "object" && "seconds" in value) {
+    return Number(value.seconds) || 0;
+  }
+  return 0;
+}
+
+const byOrder = (a: Category, b: Category) => (a.order ?? 999) - (b.order ?? 999);
 
 export default function Catalog() {
   const { addItem } = useCart();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { data: showcase } = useFirestoreCollection<ShowcaseItem>("showcase", { silent: true });
+  const { data: showcase } = useFirestoreCollection<ShowcaseItem>("showcase", {
+    silent: true,
+    transform: (items) => items.filter((item) => item.active !== false && Boolean(item.image)),
+  });
   const {
     data: products,
     loading: productsLoading,
     error: fetchError,
     refetch: fetchData,
   } = useFirestoreCollection<Product>("products", {
-    // O filtro saiu da tela e virou parte da consulta: a regra do Firestore
-    // agora nega o produto inativo, e uma consulta que pudesse devolvê-lo
-    // falharia inteira — regra não é filtro.
-    //
-    // Efeito colateral aceito: produto sem o campo `active` também não volta
-    // (igualdade não casa com campo ausente). Todos os produtos em produção o
-    // têm, e o formulário nasce com `active: true`.
     constraints: (fs) => [fs.where("active", "==", true)],
   });
   const { data: categoriesData } = useFirestoreCollection<Category>("categories", {
@@ -46,22 +48,18 @@ export default function Catalog() {
     silent: true,
   });
   const loading = productsLoading;
-  // Inicializa a busca a partir de ?q= — usado por links externos (ex.: vitrines
-  // da home) que querem cair direto no catálogo já filtrado por um termo.
   const [searchTerm, setSearchTerm] = useState(() => searchParams.get("q") || "");
-  const [selectedCategory, setSelectedCategory] = useState("TODOS");
   const [sortBy, setSortBy] = useState<"name" | "price-asc" | "price-desc" | "newest">("name");
   const [activeSlide, setActiveSlide] = useState(0);
 
   const urlCategory = searchParams.get("categoria") || "";
 
-  useEffect(() => {
-    if (showcase.length === 0) return;
-    const timer = setInterval(() => setActiveSlide((p) => (p + 1) % showcase.length), 6000);
-    return () => clearInterval(timer);
-  }, [showcase.length]);
-
-  const byOrder = (a: Category, b: Category) => (a.order ?? 999) - (b.order ?? 999);
+  // Deriva a categoria selecionada diretamente da URL + árvore de categorias (sem setState em useEffect).
+  const selectedCategory = useMemo(() => {
+    if (!urlCategory) return "TODOS";
+    const found = findCategoryBySlug(categoriesData, urlCategory);
+    return found ? found.id : "TODOS";
+  }, [urlCategory, categoriesData]);
 
   const rootCategories = useMemo(
     () => categoriesData.filter((c) => !c.parentId).sort(byOrder),
@@ -80,12 +78,6 @@ export default function Catalog() {
     return map;
   }, [categoriesData]);
 
-  /**
-   * Nomes gravados em produtos que nao existem na colecao de categorias.
-   *
-   * Nao viram aba (aba sem id nao filtra nada), mas os produtos continuam
-   * aparecendo na vitrine: produto escondido nao vende.
-   */
   const orphanNames = useMemo(() => {
     const known = new Set(categoriesData.map((c) => c.name.trim().toUpperCase()));
     const seen = new Set<string>();
@@ -106,19 +98,11 @@ export default function Catalog() {
     [selectedCategory, categoriesData],
   );
 
-  useEffect(() => {
-    if (!urlCategory) {
-      setSelectedCategory("TODOS");
-      return;
-    }
-    const cat = findCategoryBySlug(categoriesData, urlCategory);
-    if (cat) setSelectedCategory(cat.id);
-  }, [urlCategory, categoriesData]);
-
   const handleCategorySelect = (categoryId: string) => {
-    setSelectedCategory(categoryId);
-    if (categoryId === "TODOS") setSearchParams({});
-    else setSearchParams({ categoria: categorySlug(categoriesData, categoryId) });
+    const next = new URLSearchParams(searchParams);
+    if (categoryId === "TODOS") next.delete("categoria");
+    else next.set("categoria", categorySlug(categoriesData, categoryId));
+    setSearchParams(next);
   };
 
   const handleAddToCart = useCallback(
@@ -132,7 +116,7 @@ export default function Catalog() {
         type: "PRODUCT",
         productId: product.id,
       });
-      toast.success(`${product.name} adicionado!`, { icon: <ShoppingCart className="w-4 h-4" /> });
+      toast.success(`${product.name} adicionado!`, { icon: <ShoppingCart className="h-4 w-4" /> });
     },
     [addItem],
   );
@@ -143,15 +127,17 @@ export default function Catalog() {
         return [...list].sort((a, b) => (a.basePrice || 0) - (b.basePrice || 0));
       if (sortBy === "price-desc")
         return [...list].sort((a, b) => (b.basePrice || 0) - (a.basePrice || 0));
-      if (sortBy === "newest") return list;
+      if (sortBy === "newest")
+        return [...list].sort(
+          (a, b) => createdAtSeconds(b.createdAt) - createdAtSeconds(a.createdAt),
+        );
       return [...list].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
     };
 
-    const term = searchTerm.toLowerCase();
+    const term = searchTerm.toLowerCase().trim();
     const matchesTerm = (p: Product) =>
       !term || p.name.toLowerCase().includes(term) || p.description?.toLowerCase().includes(term);
 
-    /** Produtos vinculados diretamente a categoria, sem descer na arvore. */
     const directOf = (categoryId: string) =>
       sortProducts(
         filterProductsByCategory(categoriesData, products, categoryId, {
@@ -201,12 +187,6 @@ export default function Catalog() {
     return groupsList;
   }, [products, categoriesData, rootCategories, orphanNames, selectedCategory, searchTerm, sortBy]);
 
-  /**
-   * Produtos da vitrine, na ordem dos grupos.
-   *
-   * Deduplicado por id: um produto legado, de nome que existe em mais de um
-   * ramo, cai em cada grupo homonimo e apareceria repetido na grade.
-   */
   const visibleProducts = useMemo(() => {
     const seen = new Set<string>();
     return groups
@@ -218,229 +198,221 @@ export default function Catalog() {
   const showGrouped = selectedCategory === "TODOS";
   const nonEmptyGroups = useMemo(() => groups.filter((g) => g.products.length > 0), [groups]);
 
+  // Exibe somente categorias raiz em "TODOS" (elimina chips duplicados como GAMES ×3).
   const tabCategories = useMemo(() => {
-    const selected =
-      selectedCategory === "TODOS"
-        ? undefined
-        : categoriesData.find((c) => c.id === selectedCategory);
-    // Sem categoria escolhida a barra lista tudo, como sempre listou; dentro de
-    // uma categoria ela vira "a atual + as filhas".
-    if (!selected) return [...categoriesData].sort(byOrder);
-    return [selected, ...(childrenOf.get(selected.id) ?? [])];
-  }, [selectedCategory, categoriesData, childrenOf]);
+    if (selectedCategory === "TODOS") return rootCategories;
+    const selected = categoriesData.find((c) => c.id === selectedCategory);
+    if (!selected) return rootCategories;
+    const children = childrenOf.get(selected.id) ?? [];
+    if (children.length > 0) return [selected, ...children];
+    if (selected.parentId) {
+      const parent = categoriesData.find((c) => c.id === selected.parentId);
+      const siblings = childrenOf.get(selected.parentId) ?? [selected];
+      return parent ? [parent, ...siblings] : siblings;
+    }
+    return [selected];
+  }, [selectedCategory, categoriesData, rootCategories, childrenOf]);
+
+  const safeSlide = showcase.length > 0 ? activeSlide % showcase.length : 0;
 
   return (
     <div className="min-h-screen">
       <PageSEO
         title="Catálogo"
-        description="Explore centenas de peças impressas em 3D: miniaturas, decoração, funcional, educacional e muito mais. Produção na Bambu Lab P2S com entrega nacional."
+        description="Explore peças impressas em 3D: colecionáveis, decoração, utilidades, articulados e games. Produção em Santa Maria do Pará — PA com entrega nacional."
         path="/catalogo"
       />
 
-      <div className="relative overflow-hidden pt-20 pb-5 sm:pt-24 sm:pb-7">
-        <div className="container-section relative z-10">
-          <Reveal direction="up" delay={0}>
-            <div className="flex items-center gap-2 mb-3">
-              <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
-              <span className="text-xs font-black uppercase tracking-[0.35em] text-primary">
-                Catálogo Oficial
-              </span>
-            </div>
-          </Reveal>
-          <Reveal direction="up" delay={0.1}>
-            <h1 className="text-[clamp(1.875rem,1.5rem+1.6vw,3rem)] font-black font-display uppercase tracking-tight text-white mb-2 leading-none">
-              Encontre sua próxima peça
-            </h1>
-          </Reveal>
-          <Reveal direction="up" delay={0.2}>
-            <p className="text-xs text-white/40 max-w-md leading-relaxed">
-              Modelos exclusivos impressos na Bambu Lab P2S · Pará · Brasil
-            </p>
-          </Reveal>
-          <Reveal direction="up" delay={0.28}>
-            <div className="mt-4 flex items-center gap-4 text-xs font-black uppercase tracking-widest text-dim">
-              <span>{products.length} modelos</span>
-              <span className="w-1 h-1 rounded-full bg-white/15" />
-              <span>{categoryCount} categorias</span>
-            </div>
-          </Reveal>
+      <div className="container-section pb-6 pt-8 sm:pb-8 sm:pt-12">
+        <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+          Catálogo oficial
+        </p>
+        <h1 className="mt-1 font-display text-[clamp(1.85rem,1.4rem+1.8vw,2.75rem)] font-bold leading-tight tracking-tight text-foreground">
+          Encontre sua próxima peça
+        </h1>
+        <p className="mt-2 max-w-xl text-sm leading-relaxed text-secondary">
+          Peças impressas em Santa Maria do Pará — PA com envio para todo o Brasil.
+        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-xs font-medium text-dim">
+          <span>
+            {products.length} {products.length === 1 ? "modelo" : "modelos"}
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>
+            {categoryCount} {categoryCount === 1 ? "categoria" : "categorias"}
+          </span>
         </div>
       </div>
 
       <div className="container-section pb-16">
         {showcase.length > 0 && (
-          <section className="mb-6 sm:mb-8" aria-label="Destaques">
-            <div className="relative h-[130px] sm:h-[180px] rounded-2xl overflow-hidden border border-white/[0.07]">
+          <section className="mb-6 sm:mb-8" aria-label="Destaques do catálogo">
+            <div className="relative h-[160px] overflow-hidden rounded-2xl border border-border bg-surface-card sm:h-[200px]">
               <AnimatePresence mode="wait">
                 <motion.div
-                  key={activeSlide}
-                  initial={{ opacity: 0, scale: 1.04 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.97 }}
-                  transition={{ duration: 0.7 }}
+                  key={showcase[safeSlide].id || safeSlide}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.35 }}
                   className="absolute inset-0"
                 >
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent z-10" />
+                  <div className="absolute inset-0 z-10 bg-gradient-to-t from-slate-950/85 via-slate-950/25 to-transparent" />
                   <img
-                    src={showcase[activeSlide].image}
+                    src={showcase[safeSlide].image}
                     loading="lazy"
                     decoding="async"
-                    className="w-full h-full object-cover"
-                    alt={showcase[activeSlide].title}
+                    className="h-full w-full object-cover"
+                    alt={showcase[safeSlide].title}
                   />
-                  <div className="absolute bottom-4 left-4 sm:bottom-8 sm:left-8 z-20 max-w-xl">
-                    <motion.div
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: 0.3 }}
-                    >
-                      {showcase[activeSlide].category && (
-                        <span className="inline-block px-2 py-0.5 bg-primary text-white text-[11px] font-black uppercase tracking-widest rounded mb-2">
-                          {showcase[activeSlide].category}
-                        </span>
-                      )}
-                      <h2 className="text-lg sm:text-2xl lg:text-3xl font-black font-display uppercase tracking-tight text-white leading-none">
-                        {showcase[activeSlide].title}
-                      </h2>
-                    </motion.div>
+                  <div className="absolute bottom-4 left-4 z-20 max-w-xl sm:bottom-6 sm:left-6">
+                    {showcase[safeSlide].category && (
+                      <span className="mb-1.5 inline-block rounded-md bg-primary px-2 py-0.5 text-xs font-semibold text-white">
+                        {showcase[safeSlide].category}
+                      </span>
+                    )}
+                    <h2 className="font-display text-lg font-bold leading-tight text-white sm:text-2xl">
+                      {showcase[safeSlide].title}
+                    </h2>
                   </div>
                 </motion.div>
               </AnimatePresence>
 
-              <div className="absolute top-3 right-3 z-20 flex gap-1.5">
-                {showcase.map((_, i) => (
+              {showcase.length > 1 && (
+                <div className="absolute bottom-3 right-3 z-20 flex gap-2 sm:bottom-5 sm:right-5">
                   <button
-                    key={i}
-                    aria-label={`Slide ${i + 1}`}
-                    onClick={() => setActiveSlide(i)}
-                    className={`h-1 rounded-full transition-all duration-300 ${activeSlide === i ? "w-5 bg-primary" : "w-1.5 bg-white/20 hover:bg-white/40"}`}
-                  />
-                ))}
-              </div>
-              <div className="absolute bottom-3 right-3 sm:bottom-5 sm:right-5 z-20 flex gap-1.5">
-                <button
-                  onClick={() => setActiveSlide((p) => (p - 1 + showcase.length) % showcase.length)}
-                  className="w-10 h-10 rounded-full bg-white/10 backdrop-blur-sm flex items-center justify-center text-white hover:bg-white/20 transition-all border border-white/10"
-                  aria-label="Anterior"
-                >
-                  <ChevronLeft className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  onClick={() => setActiveSlide((p) => (p + 1) % showcase.length)}
-                  className="w-10 h-10 rounded-full bg-white/10 backdrop-blur-sm flex items-center justify-center text-white hover:bg-white/20 transition-all border border-white/10"
-                  aria-label="Próximo"
-                >
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
+                    type="button"
+                    onClick={() =>
+                      setActiveSlide((p) => (p - 1 + showcase.length) % showcase.length)
+                    }
+                    className="flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-slate-950/60 text-white backdrop-blur-xs transition-colors hover:bg-slate-950/85"
+                    aria-label="Destaque anterior"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSlide((p) => (p + 1) % showcase.length)}
+                    className="flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-slate-950/60 text-white backdrop-blur-xs transition-colors hover:bg-slate-950/85"
+                    aria-label="Próximo destaque"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
             </div>
           </section>
         )}
 
-        <Reveal direction="up" delay={0}>
-          <div className="flex flex-col gap-3 mb-6 sm:mb-8">
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1">
-                <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-secondary pointer-events-none" />
-                <input
-                  type="text"
-                  placeholder="Buscar modelos..."
-                  aria-label="Buscar modelos"
-                  className="w-full bg-white/5 border border-white/[0.08] rounded-xl px-4 py-2.5 pl-10 text-xs outline-none focus:border-primary/50 transition-all placeholder:text-secondary text-white"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                />
-              </div>
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-                className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5 text-xs font-black uppercase tracking-widest text-white/50 focus:border-primary outline-none cursor-pointer"
-                aria-label="Ordenar"
-              >
-                <option value="name">Mais relevantes</option>
-                <option value="price-asc">Menor preço</option>
-                <option value="price-desc">Maior preço</option>
-                <option value="newest">Recentes</option>
-              </select>
+        {/* Busca, ordenação e filtros */}
+        <div className="mb-6 flex flex-col gap-3 sm:mb-8">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-dim" />
+              <input
+                type="search"
+                placeholder="Buscar modelos por nome ou descrição..."
+                aria-label="Buscar modelos"
+                className="min-h-11 w-full rounded-xl border border-border-strong bg-surface-card py-2.5 pl-10 pr-4 text-sm text-foreground outline-none transition-colors placeholder:text-subtle focus:border-primary"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+              />
             </div>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+              className="min-h-11 cursor-pointer rounded-xl border border-border-strong bg-surface-card px-3.5 py-2.5 text-sm font-medium text-foreground outline-none transition-colors focus:border-primary"
+              aria-label="Ordenar produtos"
+            >
+              <option value="name">Mais relevantes (A–Z)</option>
+              <option value="newest">Mais recentes</option>
+              <option value="price-asc">Menor preço</option>
+              <option value="price-desc">Maior preço</option>
+            </select>
+          </div>
 
-            {breadcrumb.length > 1 && (
-              <nav
-                className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-widest"
-                aria-label="Caminho de categorias"
-              >
-                <button
-                  onClick={() => handleCategorySelect("TODOS")}
-                  className="text-dim hover:text-white transition-colors"
-                >
-                  Catálogo
-                </button>
-                {breadcrumb.map((cat, idx) => (
-                  <span key={cat.id} className="flex items-center gap-1.5">
-                    <ChevronRight className="h-3 w-3 text-white/20" />
-                    {idx === breadcrumb.length - 1 ? (
-                      <span className="text-primary">{cat.name}</span>
-                    ) : (
-                      <button
-                        onClick={() => handleCategorySelect(cat.id)}
-                        className="text-white/50 hover:text-white transition-colors"
-                      >
-                        {cat.name}
-                      </button>
-                    )}
-                  </span>
-                ))}
-              </nav>
-            )}
-
+          {breadcrumb.length > 0 && (
             <nav
-              className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar"
-              aria-label="Filtrar por categoria"
+              className="flex flex-wrap items-center gap-1.5 text-xs font-medium"
+              aria-label="Caminho de categorias"
             >
               <button
+                type="button"
                 onClick={() => handleCategorySelect("TODOS")}
-                className={`px-3 py-2.5 rounded-lg text-[11px] sm:text-xs font-black uppercase tracking-widest transition-all whitespace-nowrap border ${
-                  selectedCategory === "TODOS"
-                    ? "bg-primary border-primary text-white shadow-md shadow-primary/20"
-                    : "bg-white/5 border-white/[0.08] text-white/40 hover:bg-white/[0.08] hover:text-white/70"
-                }`}
+                className="text-dim transition-colors hover:text-primary"
               >
-                Todos
+                Catálogo
               </button>
-              {tabCategories.map((cat) => (
-                <button
-                  key={cat.id}
-                  onClick={() => handleCategorySelect(cat.id)}
-                  className={`px-3 py-2.5 rounded-lg text-[11px] sm:text-xs font-black uppercase tracking-widest transition-all whitespace-nowrap border ${
-                    selectedCategory === cat.id
-                      ? "bg-primary border-primary text-white shadow-md shadow-primary/20"
-                      : "bg-white/5 border-white/[0.08] text-white/40 hover:bg-white/[0.08] hover:text-white/70"
-                  }`}
-                >
-                  {cat.name}
-                </button>
+              {breadcrumb.map((cat, idx) => (
+                <span key={cat.id} className="flex items-center gap-1.5">
+                  <ChevronRight className="h-3.5 w-3.5 text-subtle" />
+                  {idx === breadcrumb.length - 1 ? (
+                    <span className="font-semibold text-primary">{cat.name}</span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleCategorySelect(cat.id)}
+                      className="text-secondary transition-colors hover:text-primary"
+                    >
+                      {cat.name}
+                    </button>
+                  )}
+                </span>
               ))}
             </nav>
+          )}
 
-            {!loading && (
-              <p className="text-[11px] font-black uppercase tracking-widest text-dim self-end">
-                {totalVisible} resultado{totalVisible !== 1 ? "s" : ""}
-              </p>
-            )}
-          </div>
-        </Reveal>
+          <nav
+            className="flex gap-2 overflow-x-auto pb-1 no-scrollbar"
+            aria-label="Filtrar por categoria"
+          >
+            <button
+              type="button"
+              onClick={() => handleCategorySelect("TODOS")}
+              aria-pressed={selectedCategory === "TODOS"}
+              className={`min-h-11 shrink-0 whitespace-nowrap rounded-xl border px-4 py-2 text-xs font-semibold transition-colors ${
+                selectedCategory === "TODOS"
+                  ? "border-primary bg-primary text-white"
+                  : "border-border bg-surface-card text-secondary hover:border-border-strong hover:text-foreground"
+              }`}
+            >
+              Todos
+            </button>
+            {tabCategories.map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => handleCategorySelect(cat.id)}
+                aria-pressed={selectedCategory === cat.id}
+                className={`min-h-11 shrink-0 whitespace-nowrap rounded-xl border px-4 py-2 text-xs font-semibold transition-colors ${
+                  selectedCategory === cat.id
+                    ? "border-primary bg-primary text-white"
+                    : "border-border bg-surface-card text-secondary hover:border-border-strong hover:text-foreground"
+                }`}
+              >
+                {cat.name}
+              </button>
+            ))}
+          </nav>
+
+          {!loading && (
+            <p className="self-end text-xs font-medium text-dim">
+              {totalVisible} {totalVisible === 1 ? "resultado" : "resultados"}
+            </p>
+          )}
+        </div>
 
         {loading && (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 sm:gap-4">
             {Array.from({ length: 10 }).map((_, j) => (
               <div
                 key={j}
-                className="rounded-xl overflow-hidden border border-white/5 bg-white/[0.02] animate-pulse"
+                className="animate-pulse overflow-hidden rounded-2xl border border-border bg-surface-card"
               >
-                <div className="aspect-square bg-white/5" />
-                <div className="p-3 space-y-2">
-                  <div className="h-3 bg-white/5 rounded w-3/4" />
-                  <div className="h-3 bg-white/5 rounded w-1/2" />
+                <div className="aspect-square bg-surface-elevated" />
+                <div className="space-y-2 p-3.5">
+                  <div className="h-3.5 w-3/4 rounded bg-surface-elevated" />
+                  <div className="h-3.5 w-1/2 rounded bg-surface-elevated" />
                 </div>
               </div>
             ))}
@@ -448,66 +420,54 @@ export default function Catalog() {
         )}
 
         {!loading && visibleProducts.length > 0 && showGrouped && (
-          <motion.div
-            key={`grouped-${searchTerm}-${sortBy}`}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.25 }}
-            className="space-y-10 sm:space-y-14"
-          >
+          <div className="space-y-10 sm:space-y-14">
             {nonEmptyGroups.map((group) => (
               <section key={group.categoryId ?? group.category}>
                 <div className="mb-4 flex items-end justify-between gap-3 sm:mb-5">
-                  <h2 className="font-display text-lg font-black uppercase tracking-tight text-white sm:text-xl">
+                  <h2 className="font-display text-lg font-bold tracking-tight text-foreground sm:text-xl">
                     {group.category}
-                    <span className="ml-2 text-xs font-black uppercase tracking-widest text-dim">
-                      {group.products.length}
+                    <span className="ml-2 font-mono text-xs font-medium text-dim">
+                      ({group.products.length})
                     </span>
                   </h2>
                   {group.categoryId && group.products.length > GROUP_PREVIEW_LIMIT && (
                     <button
                       type="button"
                       onClick={() => handleCategorySelect(group.categoryId!)}
-                      className="flex shrink-0 items-center gap-1 text-[11px] font-black uppercase tracking-widest text-primary hover:text-white transition-colors"
+                      className="inline-flex min-h-10 shrink-0 items-center gap-1 text-xs font-semibold text-primary transition-colors hover:text-primary-dark"
                     >
                       Ver todos
-                      <ChevronRight className="h-3.5 w-3.5" />
+                      <ChevronRight className="h-4 w-4" />
                     </button>
                   )}
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 sm:gap-4">
                   {group.products.slice(0, GROUP_PREVIEW_LIMIT).map((product) => (
                     <ProductCard key={product.id} product={product} onAdd={handleAddToCart} />
                   ))}
                 </div>
               </section>
             ))}
-          </motion.div>
+          </div>
         )}
 
         {!loading && visibleProducts.length > 0 && !showGrouped && (
-          <motion.section
-            key={`${selectedCategory}-${searchTerm}-${sortBy}`}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.25 }}
-            className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4"
-          >
+          <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 sm:gap-4">
             {visibleProducts.map((product) => (
               <ProductCard key={product.id} product={product} onAdd={handleAddToCart} />
             ))}
-          </motion.section>
+          </section>
         )}
 
         {!loading && fetchError && products.length === 0 && (
-          <div className="flex flex-col items-center justify-center py-16 text-center gap-4">
-            <p className="text-sm text-white/40 font-medium">
-              Não foi possível carregar os produtos.
+          <div className="flex flex-col items-center justify-center gap-4 py-16 text-center">
+            <p className="text-sm font-medium text-secondary">
+              Não foi possível carregar os produtos agora.
             </p>
             <button
               type="button"
               onClick={fetchData}
-              className="px-6 py-3 rounded-xl bg-primary text-white text-xs font-black uppercase tracking-widest hover:bg-primary/80 transition-colors"
+              className="min-h-11 rounded-xl bg-primary px-6 text-sm font-semibold text-white transition-colors hover:bg-primary-dark"
             >
               Tentar novamente
             </button>
@@ -515,34 +475,29 @@ export default function Catalog() {
         )}
 
         {!loading && !fetchError && visibleProducts.length === 0 && (
-          <Reveal direction="up" delay={0.1}>
-            <div className="flex flex-col items-center justify-center py-16 sm:py-24 text-center">
-              <div className="relative mb-4">
-                <div className="absolute inset-0 rounded-full bg-primary/10 blur-2xl scale-150" />
-                <div className="relative w-12 h-12 sm:w-16 sm:h-16 rounded-full border border-white/[0.08] bg-white/[0.03] flex items-center justify-center">
-                  <Box className="w-6 h-6 text-dim" />
-                </div>
-              </div>
-              <h3 className="text-sm font-black font-display uppercase tracking-tight text-white/50 mb-1">
-                Nenhum modelo encontrado
-              </h3>
-              <p className="text-xs text-secondary max-w-xs leading-relaxed">
-                Tente ajustar os filtros ou a busca.
-              </p>
-              {(searchTerm || selectedCategory !== "TODOS") && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchTerm("");
-                    handleCategorySelect("TODOS");
-                  }}
-                  className="mt-4 px-4 py-2 rounded-lg bg-white/5 border border-white/[0.08] text-xs font-black uppercase tracking-widest text-white/50 hover:bg-white/10 hover:text-white/80 transition-all"
-                >
-                  Limpar filtros
-                </button>
-              )}
+          <div className="flex flex-col items-center justify-center py-16 text-center sm:py-24">
+            <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-border bg-surface-card text-dim">
+              <Box className="h-6 w-6" />
             </div>
-          </Reveal>
+            <h3 className="font-display text-base font-bold text-foreground">
+              Nenhum modelo encontrado
+            </h3>
+            <p className="mt-1 max-w-xs text-sm text-secondary">
+              Tente ajustar os filtros ou buscar por outro termo.
+            </p>
+            {(searchTerm || selectedCategory !== "TODOS") && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchTerm("");
+                  handleCategorySelect("TODOS");
+                }}
+                className="mt-4 min-h-11 rounded-xl border border-border-strong bg-surface-card px-5 text-sm font-semibold text-foreground transition-colors hover:bg-surface-elevated"
+              >
+                Limpar filtros
+              </button>
+            )}
+          </div>
         )}
       </div>
     </div>

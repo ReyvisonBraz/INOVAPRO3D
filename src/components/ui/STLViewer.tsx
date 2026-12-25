@@ -1,81 +1,202 @@
-import { Suspense, useRef, useEffect, useState } from "react";
-import { Canvas, useLoader } from "@react-three/fiber";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Canvas, useLoader, useThree } from "@react-three/fiber";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import {
-  OrbitControls,
-  PerspectiveCamera,
   ContactShadows,
   Environment,
-  Float,
-  Html,
   Grid,
-  Center,
+  Html,
+  Lightformer,
+  OrbitControls,
 } from "@react-three/drei";
 import * as THREE from "three";
-import { Maximize2 } from "lucide-react";
+import { Box, Maximize2, RefreshCw } from "lucide-react";
 import { modelCache } from "../../lib/modelCache";
+import { getFinishById, type FilamentFinishId } from "../../lib/filamentCatalog";
 
 interface STLViewerProps {
   url: string;
   color?: string;
+  colorName?: string;
+  finishId?: FilamentFinishId;
   scale?: number;
-  showControls?: boolean;
+}
+
+function relativeLuminance(hex: string): number {
+  const clean = hex.replace("#", "");
+  if (clean.length !== 6) return 0.5;
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  const toLinear = (c: number) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+  return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+}
+
+function frameCameraToRadius(cam: THREE.Camera, radius: number): void {
+  const distance = radius * 2.85;
+  cam.position.set(distance * 0.85, distance * 0.65, distance * 0.95);
+  if (cam instanceof THREE.PerspectiveCamera) {
+    cam.near = Math.max(0.05, radius / 100);
+    cam.far = Math.max(200, radius * 40);
+    cam.updateProjectionMatrix();
+  }
+  cam.lookAt(0, 0, 0);
 }
 
 function Loader() {
   return (
     <Html center>
-      <div className="flex flex-col items-center gap-3">
-        <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
-        <span className="text-[10px] text-primary font-black uppercase tracking-widest whitespace-nowrap">
-          Carregando Modelo 3D...
-        </span>
+      <div className="flex flex-col items-center gap-2.5 rounded-xl bg-slate-900/80 px-4 py-3 text-white backdrop-blur-xs">
+        <div className="h-7 w-7 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+        <span className="whitespace-nowrap text-xs font-semibold">Carregando modelo 3D…</span>
       </div>
     </Html>
   );
 }
 
-function Model({ url, color = "#2563EB", scale = 1 }: STLViewerProps) {
-  const geom = useLoader(STLLoader, url);
+function ModelScene({
+  url,
+  color = "#1d4ed8",
+  finishId = "pla-pro",
+  scale = 1,
+  showGrid,
+  autoRotate,
+}: {
+  url: string;
+  color: string;
+  finishId: FilamentFinishId;
+  scale: number;
+  showGrid: boolean;
+  autoRotate: boolean;
+}) {
+  const sourceGeom = useLoader(STLLoader, url);
+  const { get, invalidate } = useThree();
+  const finish = useMemo(() => getFinishById(finishId), [finishId]);
   const meshRef = useRef<THREE.Mesh>(null);
 
+  // Normaliza uma cópia da geometria (centralizada no eixo X/Z e apoiada em Y = 0) e faz dispose limpo.
+  const { geometry, radius, groundY } = useMemo(() => {
+    const geom = sourceGeom.clone();
+    geom.computeBoundingBox();
+    geom.computeVertexNormals();
+    const box = geom.boundingBox ?? new THREE.Box3();
+    const center = new THREE.Vector3();
+    box.getCenter(center);
+    geom.translate(-center.x, -center.y, -center.z);
+
+    geom.computeBoundingBox();
+    const sphere = new THREE.Sphere();
+    geom.boundingBox?.getBoundingSphere(sphere);
+    const normalizedRadius = Math.max(sphere.radius * scale, 0.5);
+    const minY = (geom.boundingBox?.min.y ?? -1) * scale;
+    return { geometry: geom, radius: normalizedRadius, groundY: minY };
+  }, [sourceGeom, scale]);
+
   useEffect(() => {
-    if (geom) {
-      geom.center();
-    }
-  }, [geom]);
+    return () => {
+      geometry.dispose();
+    };
+  }, [geometry]);
+
+  // Enquadramento automático por bounding sphere (funciona com qualquer STL em mm ou m).
+  useEffect(() => {
+    frameCameraToRadius(get().camera, radius);
+    invalidate();
+  }, [get, radius, invalidate]);
+
+  useEffect(() => {
+    invalidate();
+  }, [color, finishId, showGrid, autoRotate, invalidate]);
+
+  const isDarkColor = relativeLuminance(color) < 0.12;
+  const gridCellColor = isDarkColor ? "#94a3b8" : "#475569";
 
   return (
-    <Float speed={1.5} rotationIntensity={0.5} floatIntensity={0.5}>
-      <Center>
-        <mesh ref={meshRef} geometry={geom} castShadow receiveShadow scale={[scale, scale, scale]}>
-          <meshStandardMaterial
-            color={color}
-            roughness={0.2}
-            metalness={0.8}
-            emissive={color}
-            emissiveIntensity={0.05}
-          />
-        </mesh>
-      </Center>
-    </Float>
+    <>
+      <mesh
+        ref={meshRef}
+        geometry={geometry}
+        scale={[scale, scale, scale]}
+        castShadow
+        receiveShadow
+      >
+        <meshPhysicalMaterial
+          color={color}
+          roughness={finish.roughness}
+          metalness={finish.metalness}
+          clearcoat={finish.clearcoat}
+          clearcoatRoughness={finish.clearcoatRoughness}
+        />
+      </mesh>
+
+      <ContactShadows
+        position={[0, groundY - 0.02, 0]}
+        opacity={isDarkColor ? 0.35 : 0.45}
+        scale={radius * 4.5}
+        blur={2.2}
+        far={radius * 2.5}
+      />
+
+      {showGrid && (
+        <Grid
+          infiniteGrid
+          fadeDistance={radius * 10}
+          fadeStrength={2.2}
+          cellSize={Math.max(1, radius / 4)}
+          sectionSize={Math.max(5, radius)}
+          sectionColor={isDarkColor ? "#3b82f6" : "#1d4ed8"}
+          cellColor={gridCellColor}
+          position={[0, groundY - 0.05, 0]}
+        />
+      )}
+
+      <OrbitControls
+        enablePan
+        enableDamping
+        dampingFactor={0.08}
+        minDistance={radius * 1.15}
+        maxDistance={radius * 9}
+        autoRotate={autoRotate}
+        autoRotateSpeed={1.2}
+        makeDefault
+        onChange={() => invalidate()}
+      />
+    </>
   );
 }
 
-export function STLViewer({ url, color, scale }: STLViewerProps) {
+export function STLViewer({
+  url,
+  color = "#1d4ed8",
+  colorName,
+  finishId = "pla-pro",
+  scale = 1,
+}: STLViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [autoRotate, setAutoRotate] = useState(true);
+  const [autoRotate, setAutoRotate] = useState(false);
   const [showGrid, setShowGrid] = useState(true);
   const [cachedUrl, setCachedUrl] = useState<string | null>(null);
+  const [contextLost, setContextLost] = useState(false);
+  const [reloadNonce, setReloadNonce] = useState(0);
+
+  const finish = useMemo(() => getFinishById(finishId), [finishId]);
+  const isDarkFilament = relativeLuminance(color) < 0.12;
+  const studioBg = isDarkFilament ? "#dfe6ee" : "#e9eef3";
 
   useEffect(() => {
     let isMounted = true;
+    let createdBlobUrl: string | null = null;
 
     async function loadModel() {
       try {
         const result = await modelCache.getModel(url);
+        if (result.startsWith("blob:")) {
+          createdBlobUrl = result;
+        }
         if (isMounted) {
           setCachedUrl(result);
+        } else if (createdBlobUrl) {
+          URL.revokeObjectURL(createdBlobUrl);
         }
       } catch (err) {
         console.error("Error loading model for viewer:", err);
@@ -84,116 +205,176 @@ export function STLViewer({ url, color, scale }: STLViewerProps) {
     }
 
     if (url) {
-      loadModel();
+      void loadModel();
     }
 
     return () => {
       isMounted = false;
+      if (createdBlobUrl) {
+        URL.revokeObjectURL(createdBlobUrl);
+      }
     };
-  }, [url]);
+  }, [url, reloadNonce]);
 
   const toggleFullscreen = () => {
     if (!containerRef.current) return;
     if (!document.fullscreenElement) {
-      containerRef.current.requestFullscreen().catch((err) => {
-        console.error(`Error attempting to enable full-screen mode: ${err.message}`);
-      });
+      containerRef.current.requestFullscreen().catch(() => {});
     } else {
-      document.exitFullscreen();
+      document.exitFullscreen().catch(() => {});
     }
   };
+
+  const handleReload = () => {
+    setContextLost(false);
+    setCachedUrl(null);
+    setReloadNonce((n) => n + 1);
+  };
+
+  if (contextLost) {
+    return (
+      <div className="flex h-full w-full flex-col items-center justify-center gap-3 rounded-3xl border border-border bg-surface-elevated p-6 text-center">
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-border bg-surface-card text-dim">
+          <Box className="h-6 w-6" />
+        </div>
+        <p className="font-display text-sm font-bold text-foreground">Visualização 3D pausada</p>
+        <p className="max-w-xs text-xs text-secondary">
+          O navegador liberou a memória gráfica. Clique abaixo para recarregar o modelo.
+        </p>
+        <button
+          type="button"
+          onClick={handleReload}
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 text-xs font-semibold text-white hover:bg-primary-dark"
+        >
+          <RefreshCw className="h-4 w-4" />
+          Recarregar visualização 3D
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div
       ref={containerRef}
-      className="w-full h-full bg-[#050505] rounded-[32px] overflow-hidden border border-white/5 relative group"
+      style={{ backgroundColor: studioBg }}
+      className="group relative h-full w-full overflow-hidden rounded-3xl border border-border"
     >
-      <Canvas shadows dpr={[1, 2]} frameloop={autoRotate ? "always" : "demand"}>
-        <PerspectiveCamera makeDefault position={[50, 50, 50]} fov={40} />
-        <OrbitControls
-          enablePan={true}
-          enableDamping={true}
-          dampingFactor={0.05}
-          minDistance={10}
-          maxDistance={300}
-          autoRotate={autoRotate}
-          autoRotateSpeed={0.5}
-          makeDefault
-        />
+      <Canvas
+        key={reloadNonce}
+        shadows
+        dpr={[1, 2]}
+        frameloop={autoRotate ? "always" : "demand"}
+        camera={{ fov: 38, position: [60, 45, 70] }}
+        onCreated={({ gl }) => {
+          const canvas = gl.domElement;
+          const onLost = (event: Event) => {
+            event.preventDefault();
+            setContextLost(true);
+          };
+          canvas.addEventListener("webglcontextlost", onLost, false);
+        }}
+      >
+        <color attach="background" args={[studioBg]} />
+        <ambientLight intensity={0.65} />
+        <directionalLight position={[40, 60, 50]} intensity={1.5} castShadow />
+        <directionalLight position={[-40, 25, -35]} intensity={0.7} />
 
-        <ambientLight intensity={0.5} />
-        <spotLight position={[50, 50, 50]} angle={0.15} penumbra={1} intensity={2} castShadow />
-        <pointLight position={[-50, -50, -50]} intensity={1} color={color || "#2563EB"} />
+        {/* Ambiente local procedural (sem fetch remoto de HDR) */}
+        <Environment resolution={128} frames={1}>
+          <Lightformer
+            form="rect"
+            intensity={2}
+            position={[0, 10, 6]}
+            scale={[14, 6, 1]}
+            color="#ffffff"
+          />
+          <Lightformer
+            form="rect"
+            intensity={1.3}
+            position={[-10, 4, 2]}
+            scale={[8, 8, 1]}
+            rotation={[0, Math.PI / 2, 0]}
+            color="#dbeafe"
+          />
+          <Lightformer
+            form="rect"
+            intensity={1.1}
+            position={[10, 3, -4]}
+            scale={[8, 8, 1]}
+            rotation={[0, -Math.PI / 2, 0]}
+            color="#f8fafc"
+          />
+        </Environment>
 
         <Suspense fallback={<Loader />}>
-          {cachedUrl ? <Model url={cachedUrl} color={color} scale={scale} /> : <Loader />}
-
-          <ContactShadows position={[0, -10, 0]} opacity={0.4} scale={100} blur={2} far={20} />
-
-          {showGrid && (
-            <Grid
-              infiniteGrid
-              fadeDistance={100}
-              fadeStrength={2}
-              cellSize={5}
-              sectionSize={25}
-              sectionColor={color || "#2563EB"}
-              cellColor="#333"
-              position={[0, -10.1, 0]}
+          {cachedUrl ? (
+            <ModelScene
+              url={cachedUrl}
+              color={color}
+              finishId={finishId}
+              scale={scale}
+              showGrid={showGrid}
+              autoRotate={autoRotate}
             />
+          ) : (
+            <Loader />
           )}
         </Suspense>
-
-        <Environment preset="city" />
       </Canvas>
 
-      {/* UI Overlay */}
-      <div className="absolute top-6 left-6 flex flex-col gap-1 pointer-events-none">
-        <p className="text-[10px] font-black text-white/30 uppercase tracking-widest leading-none">
-          Previsão 3D
+      {/* Cabeçalho de status */}
+      <div className="pointer-events-none absolute left-4 top-4 rounded-xl border border-slate-900/10 bg-white/88 px-3 py-1.5 text-slate-900 shadow-xs backdrop-blur-xs">
+        <p className="text-xs font-semibold leading-tight">
+          Prévia 3D · {finish.name}
+          {colorName ? ` · ${colorName}` : ""}
         </p>
-        <p className="text-xs font-mono text-primary font-bold">INTERAÇÃO ATIVA</p>
       </div>
 
-      <div className="absolute top-6 right-6 flex items-center gap-2">
+      {/* Tela cheia */}
+      <div className="absolute right-4 top-4">
         <button
+          type="button"
           onClick={toggleFullscreen}
-          className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-white/40 hover:bg-white/10 hover:text-white transition-all backdrop-blur-sm pointer-events-auto"
-          title="Tela Cheia"
+          aria-label="Alternar tela cheia"
+          title="Tela cheia"
+          className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-900/10 bg-white/90 text-slate-800 shadow-xs transition-colors hover:bg-white"
         >
-          <Maximize2 className="w-4 h-4" />
+          <Maximize2 className="h-4 w-4" />
         </button>
       </div>
 
-      <div className="absolute bottom-6 left-6 right-6 flex flex-wrap items-center justify-between gap-4 pointer-events-none">
-        <div className="flex items-center gap-2 pointer-events-auto">
+      {/* Controles inferiores acessíveis (>= 12px) */}
+      <div className="pointer-events-none absolute bottom-4 left-4 right-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="pointer-events-auto flex items-center gap-2">
           <button
-            onClick={() => setAutoRotate(!autoRotate)}
-            className={`px-3 py-1.5 rounded-lg border text-[8px] font-black uppercase tracking-widest transition-all ${
+            type="button"
+            onClick={() => setAutoRotate((v) => !v)}
+            aria-pressed={autoRotate}
+            className={`min-h-10 rounded-xl border px-3 text-xs font-semibold shadow-xs transition-colors ${
               autoRotate
-                ? "bg-primary/20 border-primary/40 text-primary"
-                : "bg-white/5 border-white/10 text-white/40"
+                ? "border-primary bg-primary text-white"
+                : "border-slate-900/10 bg-white/90 text-slate-800 hover:bg-white"
             }`}
           >
-            Giro: {autoRotate ? "ON" : "OFF"}
+            Giro: {autoRotate ? "Ativo" : "Off"}
           </button>
           <button
-            onClick={() => setShowGrid(!showGrid)}
-            className={`px-3 py-1.5 rounded-lg border text-[8px] font-black uppercase tracking-widest transition-all ${
+            type="button"
+            onClick={() => setShowGrid((v) => !v)}
+            aria-pressed={showGrid}
+            className={`min-h-10 rounded-xl border px-3 text-xs font-semibold shadow-xs transition-colors ${
               showGrid
-                ? "bg-primary/20 border-primary/40 text-primary"
-                : "bg-white/5 border-white/10 text-white/40"
+                ? "border-primary bg-primary text-white"
+                : "border-slate-900/10 bg-white/90 text-slate-800 hover:bg-white"
             }`}
           >
-            Grade: {showGrid ? "ON" : "OFF"}
+            Grade: {showGrid ? "Ativa" : "Off"}
           </button>
         </div>
 
-        <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-          <div className="px-3 py-1.5 bg-black/40 backdrop-blur-sm border border-white/10 rounded-lg text-[8px] font-mono text-white/30 uppercase tracking-widest">
-            LMB: Rotacionar • RMB: Arrastar • Scroll: Zoom
-          </div>
-        </div>
+        <p className="hidden rounded-xl border border-slate-900/10 bg-white/85 px-3 py-1.5 text-xs font-medium text-slate-700 sm:block">
+          Arraste para girar · Role para aproximar
+        </p>
       </div>
     </div>
   );

@@ -26,6 +26,9 @@
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/outfit": "^5.3.1",
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
     "@google/genai": "^1.29.0",
     "@mercadopago/sdk-js": "^0.0.3",
     "@react-three/drei": "^10.7.7",

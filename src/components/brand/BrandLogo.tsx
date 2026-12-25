@@ -27,22 +27,13 @@ export function BrandWordmark({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        "font-display font-black uppercase leading-none tracking-tight select-none",
+        "whitespace-nowrap font-display font-bold uppercase leading-none tracking-tight select-none",
         className,
       )}
     >
-      <span className="text-white">INOVA</span>
-      <span className="text-white/40"> PRO </span>
-      <span
-        style={{
-          background: "linear-gradient(120deg,#60a5fa,#06b6d4)",
-          WebkitBackgroundClip: "text",
-          backgroundClip: "text",
-          color: "transparent",
-        }}
-      >
-        3D
-      </span>
+      <span className="text-foreground">INOVA</span>
+      <span className="text-dim"> PRO </span>
+      <span className="text-primary">3D</span>
     </span>
   );
 }

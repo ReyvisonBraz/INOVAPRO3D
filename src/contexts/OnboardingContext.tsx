@@ -4,16 +4,16 @@ import { createContext, useCallback, useContext, useState, type ReactNode } from
 /**
  * Orquestração dos avisos de onboarding: garante NO MÁXIMO UM por vez, em ordem.
  *
- * Fluxo: welcome → cookies → install → done.
+ * Fluxo: cookies → install → done.
  *
- * Cada aviso (WelcomeGate, CookieConsent, InstallGate) renderiza somente quando
+ * Cada aviso (CookieConsent, InstallGate) renderiza somente quando
  * é o passo ativo E suas próprias condições batem; caso contrário, chama
  * `advance()` para pular. O push NÃO participa deste fluxo — virou on-demand no
  * sino do cabeçalho.
  */
-export type OnboardingStep = "welcome" | "cookies" | "install" | "done";
+export type OnboardingStep = "cookies" | "install" | "done";
 
-const ORDER: OnboardingStep[] = ["welcome", "cookies", "install", "done"];
+const ORDER: OnboardingStep[] = ["cookies", "install", "done"];
 
 interface OnboardingValue {
   activeStep: OnboardingStep;
@@ -24,7 +24,7 @@ interface OnboardingValue {
 const OnboardingContext = createContext<OnboardingValue | null>(null);
 
 export function OnboardingProvider({ children }: { children: ReactNode }) {
-  const [activeStep, setActiveStep] = useState<OnboardingStep>("welcome");
+  const [activeStep, setActiveStep] = useState<OnboardingStep>("cookies");
 
   const advance = useCallback(() => {
     setActiveStep((prev) => {

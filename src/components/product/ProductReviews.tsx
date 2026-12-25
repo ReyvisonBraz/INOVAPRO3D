@@ -99,48 +99,49 @@ export function ProductReviews({ productId }: { productId: string }) {
   };
 
   return (
-    <section id="avaliacoes" className="mt-16 sm:mt-24 scroll-mt-28">
-      <div className="flex items-center gap-2 mb-6">
-        <MessageSquare className="w-4 h-4 text-primary" />
-        <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight">Avaliações</h2>
+    <section id="avaliacoes" className="mt-16 scroll-mt-24 sm:mt-20">
+      <div className="mb-6 flex items-center gap-2.5">
+        <MessageSquare className="h-5 w-5 text-primary" />
+        <h2 className="font-display text-xl font-bold text-foreground sm:text-2xl">Avaliações</h2>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-6 lg:gap-10 items-start">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[280px_1fr] lg:gap-8">
         {/* Resumo / média */}
-        <div className="rounded-2xl border border-white/[0.07] bg-white/[0.02] p-6 text-center lg:sticky lg:top-28">
+        <div className="rounded-2xl border border-border bg-surface-card p-6 text-center lg:sticky lg:top-24">
           {count > 0 ? (
             <>
-              <p className="font-display text-5xl font-black text-white leading-none">
+              <p className="font-mono text-5xl font-bold leading-none text-foreground">
                 {average.toFixed(1)}
               </p>
               <Stars value={average} size="w-5 h-5" className="mt-2 justify-center" />
-              <p className="mt-2 text-xs text-white/40">
+              <p className="mt-2 text-xs text-dim">
                 {count} avaliação{count > 1 ? "ões" : ""}
               </p>
             </>
           ) : (
             <>
-              <Star className="w-8 h-8 text-white/15 mx-auto" />
-              <p className="mt-3 text-sm font-bold text-white/60">Ainda sem avaliações</p>
-              <p className="mt-1 text-xs text-white/35">Seja o primeiro a avaliar este produto.</p>
+              <Star className="mx-auto h-8 w-8 text-dim" />
+              <p className="mt-3 text-sm font-semibold text-foreground">Ainda sem avaliações</p>
+              <p className="mt-1 text-xs text-secondary">Seja o primeiro a avaliar esta peça.</p>
             </>
           )}
 
-          {/* CTA avaliar */}
           {!formOpen &&
             (user ? (
               <button
+                type="button"
                 onClick={startForm}
-                className="mt-5 w-full h-11 rounded-xl bg-primary text-white text-[11px] font-black uppercase tracking-widest hover:bg-primary-dark transition-all"
+                className="mt-5 min-h-11 w-full rounded-xl bg-primary px-4 text-xs font-semibold text-white transition-colors hover:bg-primary-dark"
               >
                 {myReview ? "Editar minha avaliação" : "Avaliar produto"}
               </button>
             ) : (
               <button
+                type="button"
                 onClick={() => loginWithGoogle().catch(() => {})}
-                className="mt-5 inline-flex w-full items-center justify-center gap-2 h-11 rounded-xl border border-white/12 bg-white/[0.03] text-white/70 text-[11px] font-black uppercase tracking-widest hover:bg-white/[0.07] hover:text-white transition-all"
+                className="mt-5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-card px-4 text-xs font-semibold text-foreground transition-colors hover:bg-surface-elevated"
               >
-                <LogIn className="w-4 h-4" /> Entrar para avaliar
+                <LogIn className="h-4 w-4" /> Entrar para avaliar
               </button>
             ))}
         </div>
@@ -151,12 +152,10 @@ export function ProductReviews({ productId }: { productId: string }) {
             <motion.div
               initial={{ opacity: 0, y: -8 }}
               animate={{ opacity: 1, y: 0 }}
-              className="rounded-2xl border border-primary/20 bg-primary/[0.04] p-5 space-y-4"
+              className="space-y-4 rounded-2xl border border-primary/25 bg-surface-card p-5"
             >
               <div>
-                <p className="text-[10px] font-black uppercase tracking-widest text-white/40 mb-2">
-                  Sua nota
-                </p>
+                <p className="mb-2 text-xs font-semibold text-secondary">Sua nota</p>
                 <Stars value={rating} onChange={setRating} size="w-7 h-7" />
               </div>
               <textarea
@@ -165,28 +164,31 @@ export function ProductReviews({ productId }: { productId: string }) {
                 rows={3}
                 maxLength={1000}
                 placeholder="Conte como foi sua experiência com o produto (opcional)…"
-                className="w-full resize-none rounded-xl border border-white/10 bg-white/[0.04] p-3 text-sm text-white outline-none focus:border-primary/50 placeholder:text-white/25"
+                className="w-full resize-none rounded-xl border border-border-strong bg-surface p-3 text-sm text-foreground outline-none transition-colors placeholder:text-subtle focus:border-primary"
               />
               <div className="flex flex-wrap gap-2">
                 <button
+                  type="button"
                   onClick={handleSubmit}
                   disabled={sending}
-                  className="inline-flex items-center gap-2 h-11 rounded-xl bg-primary px-5 text-[11px] font-black uppercase tracking-widest text-white hover:bg-primary-dark transition-all disabled:opacity-50"
+                  className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-5 text-xs font-semibold text-white transition-colors hover:bg-primary-dark disabled:opacity-50"
                 >
-                  <Send className="w-4 h-4" /> {sending ? "Enviando…" : "Publicar avaliação"}
+                  <Send className="h-4 w-4" /> {sending ? "Enviando…" : "Publicar avaliação"}
                 </button>
                 <button
+                  type="button"
                   onClick={() => setFormOpen(false)}
-                  className="h-11 rounded-xl border border-white/12 px-4 text-[11px] font-black uppercase tracking-widest text-white/50 hover:text-white transition-all"
+                  className="min-h-11 rounded-xl border border-border-strong bg-surface-card px-4 text-xs font-semibold text-foreground transition-colors hover:bg-surface-elevated"
                 >
                   Cancelar
                 </button>
                 {myReview && (
                   <button
+                    type="button"
                     onClick={handleDelete}
-                    className="ml-auto inline-flex items-center gap-1.5 h-11 rounded-xl border border-white/10 px-4 text-[11px] font-black uppercase tracking-widest text-white/40 hover:text-red-400 hover:border-red-400/20 transition-all"
+                    className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-red-500/20 px-4 text-xs font-semibold text-red-700 transition-colors hover:bg-red-500/10 dark:text-red-300"
                   >
-                    <Trash2 className="w-3.5 h-3.5" /> Excluir
+                    <Trash2 className="h-4 w-4" /> Excluir
                   </button>
                 )}
               </div>
@@ -194,37 +196,37 @@ export function ProductReviews({ productId }: { productId: string }) {
           )}
 
           {loading ? (
-            <div className="py-10 text-center text-xs text-white/30">Carregando avaliações…</div>
+            <div className="py-10 text-center text-xs text-dim">Carregando avaliações…</div>
           ) : reviews.length === 0 ? (
-            <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-8 text-center text-sm text-white/35">
-              Nenhuma avaliação ainda.
+            <div className="rounded-2xl border border-border bg-surface-card p-8 text-center text-sm text-secondary">
+              Nenhuma avaliação publicada ainda.
             </div>
           ) : (
             reviews.map((r) => (
               <div
                 key={r.id}
-                className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4"
+                className="rounded-2xl border border-border bg-surface-card p-4 sm:p-5"
               >
                 <div className="flex items-center gap-3">
                   {r.userPhoto ? (
                     <img
                       src={r.userPhoto}
                       alt=""
-                      className="h-9 w-9 rounded-full object-cover border border-white/10"
+                      className="h-10 w-10 rounded-full border border-border object-cover"
                       referrerPolicy="no-referrer"
                     />
                   ) : (
-                    <div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary/12 border border-primary/20 text-xs font-black text-primary">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-full border border-primary/20 bg-primary/10 text-xs font-bold text-primary">
                       {(r.userName || "C")[0].toUpperCase()}
                     </div>
                   )}
                   <div className="min-w-0">
-                    <p className="text-sm font-bold text-white/90 truncate">
+                    <p className="truncate text-sm font-semibold text-foreground">
                       {r.userName || "Cliente"}
                     </p>
                     <div className="flex items-center gap-2">
-                      <Stars value={r.rating} size="w-3 h-3" />
-                      <span className="text-[10px] text-white/30">
+                      <Stars value={r.rating} size="w-3.5 h-3.5" />
+                      <span className="text-xs text-dim">
                         {relativeDate(
                           r.createdAt && "seconds" in r.createdAt ? r.createdAt.seconds : 0,
                         )}
@@ -233,58 +235,53 @@ export function ProductReviews({ productId }: { productId: string }) {
                   </div>
                 </div>
                 {r.comment && (
-                  <p className="mt-3 text-sm leading-relaxed text-white/60">{r.comment}</p>
+                  <p className="mt-3 text-sm leading-relaxed text-secondary">{r.comment}</p>
                 )}
 
-                {/* Útil / não útil + denunciar */}
                 {(() => {
                   const st = voteStats.get(r.id) ?? { up: 0, down: 0, mine: 0 as 0 | 1 | -1 };
                   const isOwn = r.userId === user?.uid;
                   return (
-                    <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-white/[0.05] pt-3">
-                      <span className="text-[10px] font-bold uppercase tracking-widest text-white/25">
-                        Isto foi útil?
-                      </span>
+                    <div className="mt-3 flex flex-wrap items-center gap-2.5 border-t border-border pt-3">
+                      <span className="text-xs font-medium text-dim">Isto foi útil?</span>
                       <button
                         type="button"
                         onClick={() => !isOwn && handleVote(r.id, 1)}
                         disabled={isOwn}
                         className={cn(
-                          "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-all",
+                          "inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors",
                           st.mine === 1
-                            ? "border-green-400/30 bg-green-400/10 text-green-300"
-                            : "border-white/10 text-white/45 hover:text-white",
-                          isOwn && "opacity-40 cursor-default",
+                            ? "border-buy/40 bg-buy/10 text-buy"
+                            : "border-border text-secondary hover:bg-surface-elevated hover:text-foreground",
+                          isOwn && "cursor-default opacity-45",
                         )}
                       >
-                        <ThumbsUp className="h-3 w-3" /> {st.up > 0 ? st.up : "Sim"}
+                        <ThumbsUp className="h-3.5 w-3.5" /> {st.up > 0 ? st.up : "Sim"}
                       </button>
                       <button
                         type="button"
                         onClick={() => !isOwn && handleVote(r.id, -1)}
                         disabled={isOwn}
                         className={cn(
-                          "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-all",
+                          "inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors",
                           st.mine === -1
-                            ? "border-red-400/30 bg-red-400/10 text-red-300"
-                            : "border-white/10 text-white/45 hover:text-white",
-                          isOwn && "opacity-40 cursor-default",
+                            ? "border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300"
+                            : "border-border text-secondary hover:bg-surface-elevated hover:text-foreground",
+                          isOwn && "cursor-default opacity-45",
                         )}
                       >
-                        <ThumbsDown className="h-3 w-3" /> {st.down > 0 ? st.down : "Não"}
+                        <ThumbsDown className="h-3.5 w-3.5" /> {st.down > 0 ? st.down : "Não"}
                       </button>
                       {!isOwn &&
                         (reported.has(r.id) ? (
-                          <span className="ml-auto text-[10px] font-medium text-white/25">
-                            Denunciado ✓
-                          </span>
+                          <span className="ml-auto text-xs font-medium text-dim">Denunciado</span>
                         ) : (
                           <button
                             type="button"
                             onClick={() => handleReport(r.id)}
-                            className="ml-auto inline-flex items-center gap-1 text-[10px] font-medium text-white/25 hover:text-red-400 transition-colors"
+                            className="ml-auto inline-flex min-h-9 items-center gap-1 text-xs font-medium text-dim transition-colors hover:text-red-600 dark:hover:text-red-400"
                           >
-                            <Flag className="h-3 w-3" /> Denunciar
+                            <Flag className="h-3.5 w-3.5" /> Denunciar
                           </button>
                         ))}
                     </div>

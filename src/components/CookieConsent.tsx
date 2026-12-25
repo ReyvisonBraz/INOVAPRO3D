@@ -49,16 +49,16 @@ export default function CookieConsent() {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 40 }}
           transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-          className="fixed inset-x-3 bottom-3 z-[150] mx-auto max-w-2xl rounded-2xl border border-white/10 bg-[#0b0c15]/95 backdrop-blur-xl p-4 sm:p-5 shadow-2xl shadow-black/60"
+          className="fixed inset-x-3 bottom-3 z-[150] mx-auto max-w-2xl rounded-2xl border border-border bg-surface-card p-4 text-foreground shadow-2xl sm:p-5"
           role="dialog"
           aria-label="Aviso de cookies"
         >
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-            <div className="flex items-start gap-3 min-w-0">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary">
+            <div className="flex min-w-0 items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary">
                 <Cookie className="h-4 w-4" />
               </div>
-              <p className="text-xs leading-relaxed text-white/55">
+              <p className="text-xs leading-relaxed text-secondary">
                 Usamos cookies para melhorar sua experiência e entender como o site é usado. Você
                 pode aceitar ou recusar.{" "}
                 <Link
@@ -72,14 +72,16 @@ export default function CookieConsent() {
             </div>
             <div className="flex shrink-0 gap-2 sm:ml-auto">
               <button
+                type="button"
                 onClick={reject}
-                className="h-10 rounded-xl border border-white/12 px-4 text-[11px] font-bold uppercase tracking-wide text-white/55 hover:text-white hover:bg-white/[0.05] transition-all"
+                className="min-h-11 rounded-xl border border-border-strong bg-surface-card px-4 text-xs font-semibold text-foreground transition-colors hover:bg-surface-elevated"
               >
                 Recusar
               </button>
               <button
+                type="button"
                 onClick={accept}
-                className="h-10 rounded-xl bg-primary px-5 text-[11px] font-bold uppercase tracking-wide text-white hover:bg-primary-dark transition-all"
+                className="min-h-11 rounded-xl bg-primary px-5 text-xs font-semibold text-white transition-colors hover:bg-primary-dark"
               >
                 {analyticsConfigured() ? "Aceitar" : "Entendi"}
               </button>

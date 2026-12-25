@@ -67,41 +67,45 @@
       })();
     </script>
 
-    <!-- Anti-flash: aplica dark antes de qualquer paint -->
+    <!-- Anti-flash: aplica tema salvo (v2) ou modo claro padrão antes de qualquer paint -->
     <script>
       (function () {
-        var t = localStorage.getItem("inovapro3d-theme");
-        document.documentElement.classList.add(t === "light" ? "light" : "dark");
-        document.documentElement.dataset.theme = t === "light" ? "light" : "dark";
+        var t = null;
+        try {
+          t = localStorage.getItem("inovapro3d-theme-v2");
+        } catch (_) {}
+        var mode = t === "dark" ? "dark" : "light";
+        document.documentElement.classList.add(mode);
+        document.documentElement.dataset.theme = mode;
+        document.documentElement.style.colorScheme = mode;
       })();
     </script>
 
-    <!-- O primeiro paint usa a pilha de fontes do sistema. Isso evita que uma
-         fonte remota altere métricas do texto e desloque hero/footer. -->
+    <!-- Fontes variáveis auto-hospedadas via @fontsource-variable no bundle principal -->
 
     <!-- Identidade / PWA -->
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <meta name="theme-color" content="#05070d" />
+    <meta name="theme-color" content="#f6f7f8" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="INOVA PRO 3D" />
 
     <!-- SEO -->
-    <title>INOVA PRO 3D — Tecnologia, Precisão e Inovação em Impressão 3D</title>
+    <title>INOVA PRO 3D — Impressão 3D em Santa Maria do Pará</title>
     <meta
       name="description"
-      content="Impressão 3D profissional no Pará. Catálogo de produtos, orçamentos sob demanda e calculadora de custos com precisão de maker. Tecnologia, precisão e inovação."
+      content="Impressão 3D em Santa Maria do Pará — PA. Catálogo de peças prontas, projetos sob encomenda em 2 a 5 dias úteis e envio para todo o Brasil."
     />
 
     <!-- Open Graph / compartilhamento -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="INOVA PRO 3D" />
-    <meta property="og:title" content="INOVA PRO 3D — Impressão 3D Profissional" />
+    <meta property="og:title" content="INOVA PRO 3D — Impressão 3D em Santa Maria do Pará" />
     <meta
       property="og:description"
-      content="Tecnologia, precisão e inovação em impressão 3D. Catálogo, orçamentos e calculadora de custos."
+      content="Peças prontas e projetos sob encomenda em impressão 3D com acabamento de precisão e envio para todo o Brasil."
     />
     <meta property="og:image" content="/og-image.jpg" />
     <meta property="og:image:width" content="1200" />
@@ -111,10 +115,10 @@
     <link rel="canonical" href="https://www.inovapro3d.com.br/" />
     <meta property="og:locale" content="pt_BR" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="INOVA PRO 3D — Impressão 3D Profissional" />
+    <meta name="twitter:title" content="INOVA PRO 3D — Impressão 3D em Santa Maria do Pará" />
     <meta
       name="twitter:description"
-      content="Tecnologia, precisão e inovação em impressão 3D. Catálogo, orçamentos e calculadora de custos."
+      content="Peças prontas e projetos sob encomenda em impressão 3D com acabamento de precisão e envio para todo o Brasil."
     />
     <meta name="twitter:image" content="/og-image.jpg" />
 
@@ -130,15 +134,15 @@
   </head>
   <body>
     <style>
-      html{background:#020617;color:#f8fafc;font-family:ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}body{margin:0;background:#020617}.initial-shell{position:fixed;inset:0;z-index:9999;min-height:100vh;overflow:hidden;background:#020617;pointer-events:none}.initial-nav{height:64px;display:flex;align-items:center;padding:0 24px;font-weight:900;letter-spacing:.08em}.initial-hero{box-sizing:border-box;min-height:520px;padding:64px max(24px,calc((100vw - 1280px)/2 + 32px));background:radial-gradient(ellipse at 50% 0%,rgba(99,179,237,.1),transparent 55%)}.initial-hero h1{max-width:900px;margin:0;min-height:120px;text-transform:uppercase;line-height:1.02}.initial-kicker{display:block;margin-bottom:6px;color:rgba(255,255,255,.6);font-size:clamp(22px,3.4vw,40px);letter-spacing:.025em}.initial-accent{display:block;color:#93c5fd;font-size:clamp(38px,6vw,96px);font-weight:900}.initial-copy{max-width:672px;min-height:72px;margin:24px 0 0;color:rgba(255,255,255,.7);font-size:18px;line-height:1.65}.initial-tags{margin-top:20px;color:#cbd5e1;font-size:10px;font-weight:900;letter-spacing:.2em;text-transform:uppercase}.initial-actions{display:flex;gap:12px;margin-top:36px}.initial-actions a{min-height:60px;display:inline-flex;align-items:center;padding:0 28px;border-radius:16px;background:#fff;color:#0f172a;font-size:13px;font-weight:900;letter-spacing:.12em;text-decoration:none;text-transform:uppercase}@media(max-width:639px){.initial-nav{padding:0 20px}.initial-hero{min-height:570px;padding:54px 24px 32px}.initial-copy{font-size:16px}.initial-actions a{width:100%;box-sizing:border-box;justify-content:center}}@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+      html{background:#f6f7f8;color:#111820;font-family:ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}html.dark{background:#0e1116;color:#eef2f6}body{margin:0;background:inherit}.initial-shell{position:fixed;inset:0;z-index:9999;min-height:100vh;overflow:hidden;background:#f6f7f8;color:#111820;pointer-events:none}html.dark .initial-shell{background:#0e1116;color:#eef2f6}.initial-nav{height:64px;display:flex;align-items:center;padding:0 24px;font-weight:800;letter-spacing:.04em;border-bottom:1px solid #dde2e8}html.dark .initial-nav{border-color:#27303d}.initial-hero{box-sizing:border-box;min-height:520px;padding:56px max(24px,calc((100vw - 1280px)/2 + 32px));background:radial-gradient(ellipse 75% 50% at 50% 0%,rgba(29,78,216,.08),transparent 65%)}.initial-loc{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;border:1px solid #dde2e8;background:#fff;color:#374151;font-size:13px;font-weight:600;margin-bottom:20px}html.dark .initial-loc{border-color:#27303d;background:#161b22;color:#cbd5e1}.initial-hero h1{max-width:720px;margin:0;font-size:clamp(30px,4vw,52px);font-weight:700;line-height:1.08;letter-spacing:-.025em}.initial-copy{max-width:600px;margin:20px 0 0;color:#4b5563;font-size:17px;line-height:1.6}html.dark .initial-copy{color:#9aa7b6}.initial-actions{display:flex;gap:12px;margin-top:28px}.initial-actions a{min-height:48px;display:inline-flex;align-items:center;padding:0 24px;border-radius:12px;background:#1d4ed8;color:#fff;font-size:14px;font-weight:600;text-decoration:none}@media(max-width:639px){.initial-nav{padding:0 16px}.initial-hero{min-height:520px;padding:40px 16px 32px}.initial-copy{font-size:16px}.initial-actions a{width:100%;box-sizing:border-box;justify-content:center}}@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
     </style>
     <div class="initial-shell" id="initial-shell">
         <div class="initial-nav">INOVA PRO 3D</div>
         <main class="initial-hero">
-          <h1><span class="initial-kicker">Você imagina.</span><span class="initial-accent">A gente imprime.</span></h1>
-          <p class="initial-copy">Da ideia à peça na sua mesa. Escolha no catálogo ou envie seu projeto — a gente cuida do resto.</p>
-          <div class="initial-tags">Catálogo &nbsp; · &nbsp; Sob encomenda &nbsp; · &nbsp; Envio Brasil</div>
-          <div class="initial-actions"><a href="/catalogo">Ver o catálogo</a></div>
+          <div class="initial-loc">Santa Maria do Pará — PA · Ver localização</div>
+          <h1>Impressão 3D em Santa Maria do Pará — peças prontas e projetos sob medida</h1>
+          <p class="initial-copy">Compre peças prontas no catálogo ou envie sua ideia para orçamento. Prazo médio de 2 a 5 dias úteis sob encomenda e entrega para todo o Brasil.</p>
+          <div class="initial-actions"><a href="/catalogo">Ver catálogo e comprar</a></div>
         </main>
     </div>
     <script>

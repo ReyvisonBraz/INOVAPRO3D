@@ -40,7 +40,7 @@ export function Stars({
           <Star
             className={cn(
               size,
-              i <= Math.round(display) ? "fill-amber-400 text-amber-400" : "text-white/20",
+              i <= Math.round(display) ? "fill-amber-400 text-amber-400" : "text-border-strong",
             )}
           />
         </button>
