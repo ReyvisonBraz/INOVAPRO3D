@@ -195,6 +195,46 @@
   box-shadow: 0 8px 30px rgba(15, 23, 42, 0.08);
 }
 
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.skeleton-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+.skeleton-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.35) 50%,
+    transparent 100%
+  );
+  animation: skeleton-slide 1.35s ease-in-out infinite;
+}
+:root.dark .skeleton-shimmer::after,
+.admin-workspace .skeleton-shimmer::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.08) 50%,
+    transparent 100%
+  );
+}
+@keyframes skeleton-slide {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
 .glass-card {
   background: var(--app-surface-card);
   border: 1px solid var(--app-border);
@@ -204,8 +244,10 @@
     box-shadow 0.2s ease;
 }
 
-.glass-card:hover {
-  border-color: var(--app-border-glow);
+@media (hover: hover) and (pointer: fine) {
+  .glass-card:hover {
+    border-color: var(--app-border-glow);
+  }
 }
 
 /* Isolamento escuro para os painéis operacionais internos (/admin e /calculadora) */
@@ -506,20 +548,9 @@
   color-scheme: dark;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .admin-workspace *,
-  .admin-workspace *::before,
-  .admin-workspace *::after {
-    scroll-behavior: auto !important;
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
-}
-
 @media (min-width: 640px) {
   .admin-content {
-    padding: 24px;
+    padding: 24px 24px calc(5.5rem + env(safe-area-inset-bottom));
   }
 }
 @media (min-width: 1024px) {
@@ -672,18 +703,20 @@
   }
 }
 
-/* Brilho de borda em cards premium */
+/* Brilho de borda em cards premium (apenas pointer fino / desktop) */
 .card-glow {
   position: relative;
   transition:
-    transform 0.4s cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 0.4s ease,
-    box-shadow 0.4s ease;
+    transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
 }
-.card-glow:hover {
-  transform: translateY(-6px);
-  border-color: var(--app-border-glow);
-  box-shadow: 0 30px 80px -20px rgba(37, 99, 235, 0.2);
+@media (hover: hover) and (pointer: fine) {
+  .card-glow:hover {
+    transform: translateY(-4px);
+    border-color: var(--app-border-glow);
+    box-shadow: 0 24px 60px -20px rgba(37, 99, 235, 0.18);
+  }
 }
 
 .catalog-cta::before {
@@ -701,9 +734,11 @@
   animation: catalog-cta-idle-shimmer 4.5s ease-in-out infinite;
 }
 
-.catalog-cta:hover::before {
-  animation-play-state: paused;
-  transform: translateX(58%) rotate(8deg);
+@media (hover: hover) and (pointer: fine) {
+  .catalog-cta:hover::before {
+    animation-play-state: paused;
+    transform: translateX(58%) rotate(8deg);
+  }
 }
 
 .catalog-cta > * {
@@ -741,18 +776,31 @@
   inset: 0;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.45s ease;
+  transition: opacity 0.35s ease;
+  background:
+    radial-gradient(
+      380px circle at var(--spotlight-x, 50%) var(--spotlight-y, 0%),
+      rgba(29, 78, 216, 0.06),
+      transparent 44%
+    ),
+    linear-gradient(135deg, rgba(29, 78, 216, 0.04), transparent 40%, rgba(2, 132, 199, 0.03));
+}
+
+:root.dark .spotlight-card::before,
+.admin-workspace .spotlight-card::before {
   background:
     radial-gradient(
       420px circle at var(--spotlight-x, 50%) var(--spotlight-y, 0%),
-      rgba(255, 255, 255, 0.12),
+      rgba(59, 130, 246, 0.1),
       transparent 42%
     ),
     linear-gradient(135deg, rgba(59, 130, 246, 0.08), transparent 38%, rgba(6, 182, 212, 0.06));
 }
 
-.spotlight-card:hover::before {
-  opacity: 1;
+@media (hover: hover) and (pointer: fine) {
+  .spotlight-card:hover::before {
+    opacity: 1;
+  }
 }
 
 .spotlight-card > * {
@@ -790,16 +838,6 @@
   }
 }
 
-/* Acessibilidade + bateria: sem animações decorativas contínuas para quem
-   pediu movimento reduzido no sistema. */
-@media (prefers-reduced-motion: reduce) {
-  .aurora-blob,
-  .homepage-marquee,
-  .homepage-marquee-reverse {
-    animation: none;
-  }
-}
-
 /* Conic shimmer para chips/badges */
 .badge-shine {
   background: linear-gradient(
@@ -812,31 +850,23 @@
   animation: shimmer 3.5s infinite linear;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .aurora-1,
-  .aurora-2,
-  .aurora-3,
-  .badge-shine,
-  .text-shimmer,
-  .homepage-marquee {
-    animation: none !important;
-  }
-}
-
 /* Section label utilities */
 .section-label {
   font-size: 11px;
-  font-weight: 900;
+  font-weight: 800;
   text-transform: uppercase;
-  letter-spacing: 0.25em;
-  color: rgba(255, 255, 255, 0.35);
+  letter-spacing: 0.2em;
+  color: var(--app-muted);
 }
 .section-label-accent {
   font-size: 11px;
-  font-weight: 900;
+  font-weight: 800;
   text-transform: uppercase;
-  letter-spacing: 0.25em;
-  color: #06b6d4;
+  letter-spacing: 0.2em;
+  color: #0284c7;
+}
+:root.dark .section-label-accent {
+  color: #38bdf8;
 }
 
 /* Hero headline — only for h1 in the hero section */
@@ -871,14 +901,23 @@
   border-color: var(--color-primary);
 }
 
+/* Acessibilidade + bateria: pausa loops decorativos contínuos sem anular
+   transições suaves de cor/foco nem os crossfades do MotionConfig. */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
+  html {
     scroll-behavior: auto !important;
-    transition-duration: 0.01ms !important;
+  }
+  .aurora-blob,
+  .aurora-1,
+  .aurora-2,
+  .aurora-3,
+  .badge-shine,
+  .text-shimmer,
+  .homepage-marquee,
+  .homepage-marquee-reverse,
+  .catalog-cta::before,
+  .skeleton-shimmer::after {
+    animation: none !important;
   }
 }
 

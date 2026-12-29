@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { CheckCircle2, Copy, Trash2, Truck, Wallet, X } from "lucide-react";
-import { motion } from "framer-motion";
+import { CheckCircle2, Copy, Trash2, Truck, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { OrderItemThumb } from "../../../components/ui/OrderItemThumb";
 import { Button } from "../../../components/ui/Button";
@@ -12,6 +11,7 @@ import {
   PRODUCTION_STAGE_LABELS,
 } from "../../../lib/paymentState";
 import type { Order, OrderItem, OrderStatus } from "../../../types/domain";
+import { AdminModal } from "./AdminModal";
 
 export interface RecordOrderPaymentInput {
   mode: "FULL" | "PARTIAL" | "RESET";
@@ -23,6 +23,7 @@ interface AdminOrderDetailModalProps {
   order: Order;
   editingItems: boolean;
   editedItems: OrderItem[];
+  isSavingItems?: boolean;
   onClose: () => void;
   onChangeStatus: (status: string) => void;
   onRecordPayment?: (input: RecordOrderPaymentInput) => Promise<void> | void;
@@ -49,6 +50,7 @@ export function AdminOrderDetailModal({
   order,
   editingItems,
   editedItems,
+  isSavingItems = false,
   onClose,
   onChangeStatus,
   onRecordPayment,
@@ -101,56 +103,42 @@ export function AdminOrderDetailModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-black/85 p-3 backdrop-blur-xl sm:p-6">
-      <motion.div
-        initial={{ opacity: 0, scale: 0.96, y: 12 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.96, y: 12 }}
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Detalhes do pedido ${order.id.slice(0, 8)}`}
-        className="relative my-auto flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-3xl border border-white/10 bg-[#0d1119] lg:flex-row"
-      >
+    <AdminModal
+      onClose={onClose}
+      size="2xl"
+      eyebrow="Pedido"
+      title={`#${order.id.slice(0, 10)}`}
+      description={order.userName || "Cliente"}
+      closeLabel="Fechar detalhes do pedido"
+      bodyClassName="p-0 lg:overflow-hidden"
+      headerRight={
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void copyProtocol()}
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/[0.04] text-white/70 transition hover:bg-white/[0.1] hover:text-white"
+            aria-label="Copiar protocolo completo"
+            title="Copiar protocolo completo"
+          >
+            <Copy className="h-4 w-4" />
+          </button>
+        </div>
+      }
+    >
+      <div className="flex flex-col lg:h-[74vh] lg:grid lg:grid-cols-[380px_1fr] lg:overflow-hidden">
         {/* Left: Core data & independent axes */}
-        <div className="flex flex-col gap-6 overflow-y-auto border-b border-white/[0.08] bg-[#10151f] p-5 sm:p-7 lg:w-[400px] lg:shrink-0 lg:border-b-0 lg:border-r">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-blue-300">Pedido</p>
-              <div className="mt-1 flex items-center gap-2">
-                <h2 className="truncate font-mono text-2xl font-bold text-white">
-                  #{order.id.slice(0, 10)}
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => void copyProtocol()}
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[0.04] text-white/70 transition hover:bg-white/[0.1] hover:text-white"
-                  aria-label="Copiar protocolo completo"
-                  title="Copiar protocolo completo"
-                >
-                  <Copy className="h-4 w-4" />
-                </button>
-              </div>
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
-                <span
-                  className={`rounded-md border px-2.5 py-0.5 text-xs font-medium ${PRODUCTION_STAGE_COLORS[order.status]}`}
-                >
-                  {PRODUCTION_STAGE_LABELS[order.status]}
-                </span>
-                <span
-                  className={`rounded-md border px-2.5 py-0.5 text-xs font-medium ${payment.badgeClassName}`}
-                >
-                  {payment.label}
-                </span>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/[0.04] text-white/70 transition hover:bg-white/[0.1] hover:text-white"
-              aria-label="Fechar detalhes do pedido"
+        <div className="flex flex-col gap-5 border-b border-white/[0.08] bg-[#10151f] p-4 sm:p-6 lg:min-h-0 lg:overflow-y-auto lg:border-b-0 lg:border-r">
+          <div className="flex flex-wrap gap-1.5">
+            <span
+              className={`rounded-md border px-2.5 py-1 text-xs font-medium ${PRODUCTION_STAGE_COLORS[order.status]}`}
             >
-              <X className="h-5 w-5" />
-            </button>
+              {PRODUCTION_STAGE_LABELS[order.status]}
+            </span>
+            <span
+              className={`rounded-md border px-2.5 py-1 text-xs font-medium ${payment.badgeClassName}`}
+            >
+              {payment.label}
+            </span>
           </div>
 
           {/* Eixo 1: Produção */}
@@ -353,24 +341,29 @@ export function AdminOrderDetailModal({
         </div>
 
         {/* Right: Items */}
-        <div className="flex-1 overflow-y-auto bg-[#080b12] p-5 no-scrollbar sm:p-8">
-          <div className="mb-6 flex items-center justify-between border-b border-white/[0.08] pb-4">
+        <div className="bg-[#080b12] p-4 sm:p-6 lg:min-h-0 lg:overflow-y-auto lg:p-7">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
             <div>
               <h3 className="text-sm font-semibold text-white">Itens do pedido</h3>
               {order.printerName && (
-                <p className="mt-0.5 text-xs text-white/50">Impressora: {order.printerName}</p>
+                <p className="mt-0.5 text-xs text-white/55">Impressora: {order.printerName}</p>
               )}
             </div>
             <button
               type="button"
+              disabled={isSavingItems}
               onClick={onToggleItemEditing}
-              className={`min-h-10 rounded-xl px-4 text-xs font-semibold transition ${
+              className={`min-h-11 rounded-xl px-4 text-xs font-semibold transition disabled:opacity-60 ${
                 editingItems
                   ? "bg-blue-600 text-white hover:bg-blue-500"
                   : "border border-blue-400/25 text-blue-300 hover:bg-blue-500/10"
               }`}
             >
-              {editingItems ? "Salvar alterações" : "Editar itens"}
+              {editingItems
+                ? isSavingItems
+                  ? "Salvando..."
+                  : "Salvar alterações"
+                : "Editar itens"}
             </button>
           </div>
           <div className="space-y-3">
@@ -391,7 +384,7 @@ export function AdminOrderDetailModal({
                       <input
                         value={editItem.name}
                         onChange={(e) => onUpdateEditedItem(idx, { name: e.target.value })}
-                        className="mb-2 w-full rounded-lg border border-white/15 bg-black/40 px-3 py-2 text-sm font-semibold text-white outline-none focus:border-blue-400"
+                        className="mb-2 min-h-10 w-full rounded-lg border border-white/15 bg-black/40 px-3 py-2 text-sm font-semibold text-white outline-none focus:border-blue-400"
                       />
                     ) : (
                       <p className="text-sm font-semibold text-white">{item.name}</p>
@@ -413,7 +406,7 @@ export function AdminOrderDetailModal({
                           min={1}
                           value={editItem.quantity}
                           onChange={(quantity) => onUpdateEditedItem(idx, { quantity })}
-                          className="w-20 rounded-lg border border-white/15 bg-black/40 p-1.5 text-center text-xs font-bold text-white outline-none focus:border-blue-400"
+                          className="min-h-10 w-20 rounded-lg border border-white/15 bg-black/40 p-1.5 text-center text-xs font-bold text-white outline-none focus:border-blue-400"
                         />
                       </div>
                     ) : (
@@ -428,7 +421,7 @@ export function AdminOrderDetailModal({
                         step={0.01}
                         value={editItem.price}
                         onChange={(price) => onUpdateEditedItem(idx, { price })}
-                        className="w-24 rounded-lg border border-white/15 bg-black/40 p-2 text-right font-mono text-xs font-bold text-white outline-none focus:border-blue-400"
+                        className="min-h-10 w-24 rounded-lg border border-white/15 bg-black/40 p-2 text-right font-mono text-xs font-bold text-white outline-none focus:border-blue-400"
                       />
                     </div>
                   ) : (
@@ -447,7 +440,7 @@ export function AdminOrderDetailModal({
             </div>
           )}
         </div>
-      </motion.div>
-    </div>
+      </div>
+    </AdminModal>
   );
 }

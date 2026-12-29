@@ -2,6 +2,7 @@ import { memo, useMemo } from "react";
 import { Edit3, Eye, FileText, Package, Plus } from "lucide-react";
 import { motion } from "framer-motion";
 import { Button } from "../../../components/ui/Button";
+import { matchesCustomerOrder } from "../../../lib/adminLogic";
 import { AdminEmptyState, AdminSectionHeader } from "./AdminPrimitives";
 import type { Customer, Order } from "../../../types/domain";
 
@@ -27,13 +28,7 @@ const AdminCRMPanel = memo(function AdminCRMPanel({
   onExportCSV,
 }: AdminCRMPanelProps) {
   const customerStats = useMemo(() => {
-    const byEmail = new Map<string, { count: number; total: number }>();
-    for (const order of orders) {
-      const key = order.userEmail?.toLowerCase();
-      if (!key || order.status === "CANCELED") continue;
-      const current = byEmail.get(key) ?? { count: 0, total: 0 };
-      byEmail.set(key, { count: current.count + 1, total: current.total + (order.total || 0) });
-    }
+    const activeOrders = orders.filter((order) => order.status !== "CANCELED");
     const term = searchTerm.trim().toLowerCase();
     return customers
       .filter(
@@ -43,10 +38,16 @@ const AdminCRMPanel = memo(function AdminCRMPanel({
             value?.toLowerCase().includes(term),
           ),
       )
-      .map((customer) => ({
-        customer,
-        stats: byEmail.get(customer.email?.toLowerCase() || "") ?? { count: 0, total: 0 },
-      }));
+      .map((customer) => {
+        const matched = activeOrders.filter((order) => matchesCustomerOrder(customer, order));
+        return {
+          customer,
+          stats: {
+            count: matched.length,
+            total: matched.reduce((sum, order) => sum + (order.total || 0), 0),
+          },
+        };
+      });
   }, [customers, orders, searchTerm]);
 
   return (

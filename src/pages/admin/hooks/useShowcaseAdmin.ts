@@ -29,6 +29,8 @@ export function useShowcaseAdmin({ fetchData }: UseShowcaseAdminOptions) {
 
   const openNewShowcase = useCallback(() => {
     setNewShowcase(emptyShowcase());
+    setIsEditingShowcase(false);
+    setSelectedShowcase(null);
     setIsAddingShowcase(true);
   }, []);
 

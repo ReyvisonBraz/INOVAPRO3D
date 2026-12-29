@@ -67,16 +67,19 @@ export function AdminSettingsCard({
   children: ReactNode;
 }) {
   return (
-    <div className={cn("glass rounded-[32px] p-7 border border-white/5 space-y-6", className)}>
+    <div
+      className={cn(
+        "space-y-5 rounded-2xl border border-white/[0.08] bg-[#0e121a] p-5 sm:p-6",
+        className,
+      )}
+    >
       <div className="flex items-start gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.05] text-primary">
-          <Icon className="w-5 h-5" />
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.05] text-blue-300">
+          <Icon className="h-5 w-5" />
         </div>
         <div>
-          <h3 className="text-sm font-black uppercase tracking-widest italic">{title}</h3>
-          {subtitle && (
-            <p className="mt-1 text-[10px] text-secondary tracking-wide leading-snug">{subtitle}</p>
-          )}
+          <h3 className="text-sm font-bold text-white">{title}</h3>
+          {subtitle && <p className="mt-0.5 text-xs leading-snug text-white/55">{subtitle}</p>}
         </div>
       </div>
       {children}

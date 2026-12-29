@@ -249,7 +249,7 @@ export function ProductReviews({ productId }: { productId: string }) {
                         onClick={() => !isOwn && handleVote(r.id, 1)}
                         disabled={isOwn}
                         className={cn(
-                          "inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors",
+                          "inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold transition-colors",
                           st.mine === 1
                             ? "border-buy/40 bg-buy/10 text-buy"
                             : "border-border text-secondary hover:bg-surface-elevated hover:text-foreground",
@@ -263,7 +263,7 @@ export function ProductReviews({ productId }: { productId: string }) {
                         onClick={() => !isOwn && handleVote(r.id, -1)}
                         disabled={isOwn}
                         className={cn(
-                          "inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors",
+                          "inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold transition-colors",
                           st.mine === -1
                             ? "border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300"
                             : "border-border text-secondary hover:bg-surface-elevated hover:text-foreground",
@@ -279,7 +279,7 @@ export function ProductReviews({ productId }: { productId: string }) {
                           <button
                             type="button"
                             onClick={() => handleReport(r.id)}
-                            className="ml-auto inline-flex min-h-9 items-center gap-1 text-xs font-medium text-dim transition-colors hover:text-red-600 dark:hover:text-red-400"
+                            className="ml-auto inline-flex min-h-11 items-center gap-1 px-2 text-xs font-medium text-dim transition-colors hover:text-red-600 dark:hover:text-red-400"
                           >
                             <Flag className="h-3.5 w-3.5" /> Denunciar
                           </button>

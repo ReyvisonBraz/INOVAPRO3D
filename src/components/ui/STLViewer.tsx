@@ -178,6 +178,10 @@ export function STLViewer({
   const [cachedUrl, setCachedUrl] = useState<string | null>(null);
   const [contextLost, setContextLost] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
+  const [isPseudoFullscreen, setIsPseudoFullscreen] = useState(false);
+  const [touchUnlocked, setTouchUnlocked] = useState(() =>
+    typeof window !== "undefined" ? !window.matchMedia("(pointer: coarse)").matches : true,
+  );
 
   const finish = useMemo(() => getFinishById(finishId), [finishId]);
   const isDarkFilament = relativeLuminance(color) < 0.12;
@@ -217,11 +221,22 @@ export function STLViewer({
   }, [url, reloadNonce]);
 
   const toggleFullscreen = () => {
-    if (!containerRef.current) return;
-    if (!document.fullscreenElement) {
-      containerRef.current.requestFullscreen().catch(() => {});
-    } else {
+    const el = containerRef.current;
+    if (!el) return;
+    if (isPseudoFullscreen) {
+      setIsPseudoFullscreen(false);
+      return;
+    }
+    if (!document.fullscreenElement && typeof el.requestFullscreen === "function") {
+      el.requestFullscreen().catch(() => {
+        setIsPseudoFullscreen(true);
+        setTouchUnlocked(true);
+      });
+    } else if (document.fullscreenElement) {
       document.exitFullscreen().catch(() => {});
+    } else {
+      setIsPseudoFullscreen(true);
+      setTouchUnlocked(true);
     }
   };
 
@@ -257,7 +272,11 @@ export function STLViewer({
     <div
       ref={containerRef}
       style={{ backgroundColor: studioBg }}
-      className="group relative h-full w-full overflow-hidden rounded-3xl border border-border"
+      className={`group relative overflow-hidden border border-border ${
+        isPseudoFullscreen
+          ? "fixed inset-0 z-[160] h-[100dvh] w-screen rounded-none border-0"
+          : "h-full w-full rounded-3xl"
+      }`}
     >
       <Canvas
         key={reloadNonce}
@@ -322,38 +341,52 @@ export function STLViewer({
         </Suspense>
       </Canvas>
 
-      {/* Cabeçalho de status */}
-      <div className="pointer-events-none absolute left-4 top-4 rounded-xl border border-slate-900/10 bg-white/88 px-3 py-1.5 text-slate-900 shadow-xs backdrop-blur-xs">
-        <p className="text-xs font-semibold leading-tight">
+      {/* Proteção contra scroll-trap em telas touch: libera o giro 3D ao tocar */}
+      {!touchUnlocked && (
+        <button
+          type="button"
+          onClick={() => setTouchUnlocked(true)}
+          className="absolute inset-0 z-10 flex touch-pan-y items-end justify-center bg-transparent pb-16 sm:hidden"
+          aria-label="Ativar controle de giro 3D"
+        >
+          <span className="inline-flex min-h-11 items-center gap-2 rounded-full border border-slate-900/15 bg-white/95 px-4 text-xs font-semibold text-slate-900 shadow-lg">
+            Toque para girar em 3D
+          </span>
+        </button>
+      )}
+
+      {/* Cabeçalho de status truncado para não colidir com botão fullscreen em 360px */}
+      <div className="pointer-events-none absolute left-3 top-3 z-20 max-w-[calc(100%-5rem)] truncate rounded-xl border border-slate-900/10 bg-white/90 px-3 py-1.5 text-slate-900 shadow-xs backdrop-blur-xs sm:left-4 sm:top-4">
+        <p className="truncate text-xs font-semibold leading-tight">
           Prévia 3D · {finish.name}
           {colorName ? ` · ${colorName}` : ""}
         </p>
       </div>
 
       {/* Tela cheia */}
-      <div className="absolute right-4 top-4">
+      <div className="absolute right-3 top-3 z-20 sm:right-4 sm:top-4">
         <button
           type="button"
           onClick={toggleFullscreen}
-          aria-label="Alternar tela cheia"
-          title="Tela cheia"
-          className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-900/10 bg-white/90 text-slate-800 shadow-xs transition-colors hover:bg-white"
+          aria-label={isPseudoFullscreen ? "Sair da tela cheia" : "Alternar tela cheia"}
+          title={isPseudoFullscreen ? "Sair da tela cheia" : "Tela cheia"}
+          className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-900/10 bg-white/92 text-slate-800 shadow-xs transition-colors hover:bg-white"
         >
           <Maximize2 className="h-4 w-4" />
         </button>
       </div>
 
-      {/* Controles inferiores acessíveis (>= 12px) */}
-      <div className="pointer-events-none absolute bottom-4 left-4 right-4 flex flex-wrap items-center justify-between gap-2">
-        <div className="pointer-events-auto flex items-center gap-2">
+      {/* Controles inferiores acessíveis (>= 44px) */}
+      <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 sm:bottom-4 sm:left-4 sm:right-4">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setAutoRotate((v) => !v)}
             aria-pressed={autoRotate}
-            className={`min-h-10 rounded-xl border px-3 text-xs font-semibold shadow-xs transition-colors ${
+            className={`min-h-11 rounded-xl border px-3 text-xs font-semibold shadow-xs transition-colors ${
               autoRotate
                 ? "border-primary bg-primary text-white"
-                : "border-slate-900/10 bg-white/90 text-slate-800 hover:bg-white"
+                : "border-slate-900/10 bg-white/92 text-slate-800 hover:bg-white"
             }`}
           >
             Giro: {autoRotate ? "Ativo" : "Off"}
@@ -362,14 +395,23 @@ export function STLViewer({
             type="button"
             onClick={() => setShowGrid((v) => !v)}
             aria-pressed={showGrid}
-            className={`min-h-10 rounded-xl border px-3 text-xs font-semibold shadow-xs transition-colors ${
+            className={`min-h-11 rounded-xl border px-3 text-xs font-semibold shadow-xs transition-colors ${
               showGrid
                 ? "border-primary bg-primary text-white"
-                : "border-slate-900/10 bg-white/90 text-slate-800 hover:bg-white"
+                : "border-slate-900/10 bg-white/92 text-slate-800 hover:bg-white"
             }`}
           >
             Grade: {showGrid ? "Ativa" : "Off"}
           </button>
+          {touchUnlocked && !isPseudoFullscreen && (
+            <button
+              type="button"
+              onClick={() => setTouchUnlocked(false)}
+              className="min-h-11 rounded-xl border border-slate-900/10 bg-white/92 px-3 text-xs font-semibold text-slate-700 shadow-xs sm:hidden"
+            >
+              Rolar página
+            </button>
+          )}
         </div>
 
         <p className="hidden rounded-xl border border-slate-900/10 bg-white/85 px-3 py-1.5 text-xs font-medium text-slate-700 sm:block">

@@ -304,7 +304,7 @@ export default function Checkout() {
                     {step > s ? <CheckCircle2 className="h-5 w-5" /> : `0${idx + 1}`}
                   </div>
                   <span
-                    className={`sr-only text-xs font-semibold sm:not-sr-only ${
+                    className={`text-xs font-semibold ${
                       step === s ? "text-primary" : step > s ? "text-buy" : "text-dim"
                     }`}
                   >
@@ -314,7 +314,7 @@ export default function Checkout() {
                 {idx < steps.length - 1 && (
                   <li
                     aria-hidden="true"
-                    className={`mb-4 h-0.5 w-6 rounded-full sm:w-8 ${step > s ? "bg-buy" : "bg-border-strong"}`}
+                    className={`mb-5 h-0.5 w-6 rounded-full sm:w-8 ${step > s ? "bg-buy" : "bg-border-strong"}`}
                   />
                 )}
               </Fragment>
@@ -323,8 +323,8 @@ export default function Checkout() {
         </nav>
       </div>
 
-      <div className="grid grid-cols-1 items-start gap-8 pb-32 lg:grid-cols-12 lg:gap-10 lg:pb-0">
-        <div className="order-2 lg:order-1 lg:col-span-8">
+      <div className="grid grid-cols-1 items-start gap-6 pb-32 md:grid-cols-12 md:gap-8 md:pb-0 lg:gap-10">
+        <div className="order-1 md:col-span-7 lg:col-span-8">
           {step === 1 && (
             <div className="space-y-6">
               <section className="space-y-4">
@@ -341,68 +341,73 @@ export default function Checkout() {
                     return (
                       <div
                         key={item.id}
-                        className="flex items-center gap-3 rounded-2xl border border-border bg-surface-card p-4 sm:gap-4"
+                        className="flex flex-col gap-3 rounded-2xl border border-border bg-surface-card p-3.5 sm:flex-row sm:items-center sm:gap-4 sm:p-4"
                       >
-                        {item.image && (
-                          <img
-                            src={item.image}
-                            loading="lazy"
-                            alt={item.name}
-                            className="h-16 w-16 shrink-0 rounded-xl border border-border object-cover"
-                          />
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-semibold text-foreground">
-                            {item.name}
-                          </p>
-                          {materialLabel && (
-                            <p className="mt-0.5 flex items-center gap-1.5 text-xs text-dim">
-                              {colorHex && (
-                                <span
-                                  className="inline-block h-2.5 w-2.5 shrink-0 rounded-full border border-border-strong"
-                                  style={{ backgroundColor: colorHex }}
-                                  aria-hidden="true"
-                                />
-                              )}
-                              <span className="truncate">{materialLabel}</span>
-                            </p>
+                        <div className="flex min-w-0 flex-1 items-start gap-3">
+                          {item.image && (
+                            <img
+                              src={item.image}
+                              loading="lazy"
+                              alt={item.name}
+                              className="h-16 w-16 shrink-0 rounded-xl border border-border object-cover"
+                            />
                           )}
-                          <div className="mt-2.5 flex items-center gap-1.5">
+                          <div className="min-w-0 flex-1">
+                            <p className="line-clamp-2 text-sm font-semibold leading-snug text-foreground">
+                              {item.name}
+                            </p>
+                            {materialLabel && (
+                              <p className="mt-1 flex items-center gap-1.5 text-xs text-dim">
+                                {colorHex && (
+                                  <span
+                                    className="inline-block h-2.5 w-2.5 shrink-0 rounded-full border border-border-strong"
+                                    style={{ backgroundColor: colorHex }}
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                <span className="truncate">{materialLabel}</span>
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-3 border-t border-border/70 pt-3 sm:border-t-0 sm:pt-0">
+                          <div className="flex items-center gap-1">
                             <button
                               type="button"
                               onClick={() => updateQuantity(item.id, -1)}
                               aria-label="Diminuir quantidade"
-                              className="flex h-9 w-9 items-center justify-center rounded-lg border border-border-strong bg-surface text-foreground hover:bg-surface-elevated"
+                              className="flex h-11 w-11 items-center justify-center rounded-xl border border-border-strong bg-surface text-foreground hover:bg-surface-elevated"
                             >
-                              <Minus className="h-3.5 w-3.5" />
+                              <Minus className="h-4 w-4" />
                             </button>
-                            <span className="w-8 text-center font-mono text-xs font-bold text-foreground">
+                            <span className="w-8 text-center font-mono text-sm font-bold text-foreground">
                               {item.quantity}
                             </span>
                             <button
                               type="button"
                               onClick={() => updateQuantity(item.id, 1)}
                               aria-label="Aumentar quantidade"
-                              className="flex h-9 w-9 items-center justify-center rounded-lg border border-border-strong bg-surface text-foreground hover:bg-surface-elevated"
+                              className="flex h-11 w-11 items-center justify-center rounded-xl border border-border-strong bg-surface text-foreground hover:bg-surface-elevated"
                             >
-                              <Plus className="h-3.5 w-3.5" />
+                              <Plus className="h-4 w-4" />
                             </button>
                             <button
                               type="button"
                               onClick={() => removeItem(item.id)}
                               aria-label="Remover produto"
-                              className="ml-1 flex h-9 w-9 items-center justify-center rounded-lg text-dim hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400"
+                              className="ml-0.5 flex h-11 w-11 items-center justify-center rounded-xl text-dim hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400"
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
                           </div>
+                          <p className="shrink-0 font-mono text-sm font-bold text-foreground sm:min-w-[84px] sm:text-right">
+                            {(item.price * item.quantity).toLocaleString("pt-BR", {
+                              style: "currency",
+                              currency: "BRL",
+                            })}
+                          </p>
                         </div>
-                        <p className="shrink-0 font-mono text-sm font-bold text-foreground">
-                          {(item.price * item.quantity).toLocaleString("pt-BR", {
-                            style: "currency",
-                            currency: "BRL",
-                          })}
-                        </p>
                       </div>
                     );
                   })}
@@ -437,7 +442,7 @@ export default function Checkout() {
               <div className="flex flex-col gap-3 sm:flex-row">
                 <Button
                   variant="outline"
-                  className="min-h-13 flex-1 rounded-xl"
+                  className="min-h-12 flex-1 rounded-xl"
                   onClick={() => navigate("/catalogo")}
                 >
                   Continuar comprando
@@ -445,7 +450,7 @@ export default function Checkout() {
                 <Button
                   size="lg"
                   loading={loading || authLoading}
-                  className="min-h-13 flex-[2] gap-2 rounded-xl"
+                  className="hidden min-h-12 flex-[2] gap-2 rounded-xl md:inline-flex"
                   onClick={handleCompleteOrder}
                 >
                   {user ? "Confirmar pedido" : "Entrar e continuar"}{" "}
@@ -508,8 +513,8 @@ export default function Checkout() {
           )}
         </div>
 
-        <aside className="order-1 lg:order-2 lg:col-span-4 lg:sticky lg:top-24">
-          <div className="rounded-3xl border border-border bg-surface-card p-6 sm:p-7">
+        <aside className="order-2 md:col-span-5 md:sticky md:top-24 lg:col-span-4">
+          <div className="rounded-3xl border border-border bg-surface-card p-5 sm:p-7">
             <h2 className="mb-5 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary">
               <Package className="h-4 w-4" /> Resumo do pedido
             </h2>
@@ -579,7 +584,7 @@ export default function Checkout() {
         </aside>
 
         {step === 1 && (
-          <div className="fixed inset-x-0 bottom-0 z-[50] border-t border-border bg-surface-card px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-4px_20px_rgba(15,23,42,0.08)] lg:hidden">
+          <div className="fixed inset-x-0 bottom-0 z-[50] border-t border-border bg-surface-card px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-4px_20px_rgba(15,23,42,0.08)] md:hidden">
             <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
               <div>
                 <p className="text-xs font-medium text-dim">Total</p>
@@ -592,7 +597,7 @@ export default function Checkout() {
                 loading={loading || authLoading}
                 className="min-h-12 rounded-xl px-6 text-sm font-semibold"
               >
-                {user ? "Continuar" : "Entrar"}
+                {user ? "Confirmar pedido" : "Entrar"}
               </Button>
             </div>
           </div>

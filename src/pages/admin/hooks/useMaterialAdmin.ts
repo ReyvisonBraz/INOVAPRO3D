@@ -7,6 +7,7 @@ import {
   type MaterialDraft,
 } from "../../../services/inventory";
 import { handleFirestoreError, OperationType } from "../../../services/firebase";
+import { validateStockAdjustment } from "../../../lib/adminLogic";
 import type { Material } from "../../../types/domain";
 
 // O custo nasce zerado de propósito. Um default plausível (era R$120/kg) some
@@ -119,28 +120,41 @@ export function useMaterialAdmin({ fetchData }: UseMaterialAdminOptions) {
     [editingMaterialId, fetchData, isSubmittingMaterial, newMaterial],
   );
 
-  const handleAdjustMaterialStock = useCallback(
-    async (material: Material) => {
-      const raw = window.prompt(
-        `Ajuste de ${material.name} em gramas. Use negativo para saida:`,
-        "1000",
-      );
-      if (raw === null) return;
-      const amount = Number(raw.replace(",", "."));
-      const reason =
-        window.prompt(
-          "Motivo da movimentacao:",
-          amount > 0 ? "Entrada de filamento" : "Ajuste de inventario",
-        ) ?? "Ajuste manual";
+  const [adjustingMaterial, setAdjustingMaterial] = useState<Material | null>(null);
+  const [isAdjustingStock, setIsAdjustingStock] = useState(false);
+
+  const openStockAdjust = useCallback((material: Material) => {
+    setAdjustingMaterial(material);
+  }, []);
+
+  const closeStockAdjust = useCallback(() => {
+    if (isAdjustingStock) return;
+    setAdjustingMaterial(null);
+  }, [isAdjustingStock]);
+
+  const submitStockAdjust = useCallback(
+    async (deltaGrams: number, reason: string): Promise<boolean> => {
+      if (!adjustingMaterial || isAdjustingStock) return false;
+      const check = validateStockAdjustment(adjustingMaterial, deltaGrams, reason);
+      if (!check.ok) {
+        toast.error(check.error);
+        return false;
+      }
+      setIsAdjustingStock(true);
       try {
-        await adjustMaterialStock(material.id, amount, reason);
-        toast.success("Estoque atualizado com historico.");
+        await adjustMaterialStock(adjustingMaterial.id, check.deltaGrams, check.reason);
+        toast.success("Estoque atualizado com histórico.");
+        setAdjustingMaterial(null);
         await fetchData();
+        return true;
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Falha ao ajustar estoque.");
+        return false;
+      } finally {
+        setIsAdjustingStock(false);
       }
     },
-    [fetchData],
+    [adjustingMaterial, fetchData, isAdjustingStock],
   );
 
   return {
@@ -153,6 +167,11 @@ export function useMaterialAdmin({ fetchData }: UseMaterialAdminOptions) {
     openMaterialEditor,
     closeMaterialForm,
     handleMaterialSubmit,
-    handleAdjustMaterialStock,
+    adjustingMaterial,
+    isAdjustingStock,
+    openStockAdjust,
+    closeStockAdjust,
+    submitStockAdjust,
+    handleAdjustMaterialStock: openStockAdjust,
   };
 }

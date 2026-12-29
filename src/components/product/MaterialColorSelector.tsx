@@ -1,5 +1,7 @@
+import { motion } from "framer-motion";
 import { Check } from "lucide-react";
 import { cn } from "../../lib/utils";
+import { SPRING_PILL, SPRING_TACTILE } from "../../lib/motion";
 import {
   FILAMENT_COLORS,
   FILAMENT_FINISHES,
@@ -36,13 +38,14 @@ export function MaterialColorSelector({
           </p>
         </div>
         {has3DModel && onPreview3D && (
-          <button
+          <motion.button
+            whileTap={{ scale: 0.96 }}
             type="button"
             onClick={onPreview3D}
-            className="inline-flex min-h-9 items-center rounded-lg border border-primary/25 bg-primary/10 px-3 text-xs font-semibold text-primary transition-colors hover:bg-primary/15"
+            className="inline-flex min-h-11 items-center rounded-xl border border-primary/25 bg-primary/10 px-3.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/15"
           >
             Ver cor no 3D
-          </button>
+          </motion.button>
         )}
       </div>
 
@@ -53,7 +56,8 @@ export function MaterialColorSelector({
           {FILAMENT_COLORS.map((color) => {
             const active = selectedColor.id === color.id;
             return (
-              <button
+              <motion.button
+                whileTap={{ scale: 0.9 }}
                 key={color.id}
                 type="button"
                 aria-label={`Cor ${color.name}`}
@@ -61,28 +65,35 @@ export function MaterialColorSelector({
                 title={color.name}
                 onClick={() => onColorChange(color)}
                 className={cn(
-                  "relative flex h-11 w-11 items-center justify-center rounded-xl border-2 transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                  "relative flex h-11 w-11 items-center justify-center rounded-xl border-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
                   active
                     ? "border-primary ring-2 ring-primary/25"
-                    : "border-border-strong hover:scale-105",
+                    : "border-border-strong hover:border-foreground/50",
                 )}
                 style={{ backgroundColor: color.hex }}
               >
                 {active && (
-                  <Check
-                    className={cn(
-                      "h-4 w-4 stroke-[3]",
-                      color.lightSwatch ? "text-slate-900" : "text-white",
-                    )}
-                  />
+                  <motion.span
+                    initial={{ scale: 0, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    transition={SPRING_TACTILE}
+                    className="inline-flex"
+                  >
+                    <Check
+                      className={cn(
+                        "h-4 w-4 stroke-[3]",
+                        color.lightSwatch ? "text-slate-900" : "text-white",
+                      )}
+                    />
+                  </motion.span>
                 )}
-              </button>
+              </motion.button>
             );
           })}
         </div>
       </div>
 
-      {/* Seletor de acabamento */}
+      {/* Seletor de acabamento com indicador deslizante layoutId */}
       <div>
         <p className="mb-2 text-xs font-medium text-dim">Tipo de acabamento</p>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Acabamentos disponíveis">
@@ -95,13 +106,20 @@ export function MaterialColorSelector({
                 aria-pressed={active}
                 onClick={() => onFinishChange(finish)}
                 className={cn(
-                  "min-h-11 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                  "relative min-h-11 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
                   active
-                    ? "border-primary bg-primary text-white"
+                    ? "border-primary text-white"
                     : "border-border bg-surface-elevated text-secondary hover:border-border-strong hover:text-foreground",
                 )}
               >
-                {finish.name}
+                {active && (
+                  <motion.span
+                    layoutId="finish-tab-pill"
+                    transition={SPRING_PILL}
+                    className="absolute inset-0 -z-0 rounded-[11px] bg-primary"
+                  />
+                )}
+                <span className="relative z-10">{finish.name}</span>
               </button>
             );
           })}

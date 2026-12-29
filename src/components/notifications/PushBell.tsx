@@ -115,7 +115,7 @@ export function PushBell() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 6, scale: 0.97 }}
             transition={{ duration: 0.15 }}
-            className="absolute right-0 top-full z-50 mt-2 w-64 origin-top-right"
+            className="fixed inset-x-4 top-[4.25rem] z-50 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-72 sm:origin-top-right"
           >
             <div className="rounded-2xl border border-border bg-surface-card p-3.5 text-foreground shadow-xl">
               {status === "subscribed" ? (

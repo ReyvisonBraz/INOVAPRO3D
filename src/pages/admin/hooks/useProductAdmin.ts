@@ -381,6 +381,8 @@ export function useProductAdmin({ categories, fetchData }: Deps) {
       productionMaterial: rest.productionMaterial ?? "PLA",
       images: rest.images || [""],
     });
+    setIsEditingProduct(false);
+    setSelectedProduct(null);
     setIsAddingProduct(true);
     toast.info("Protótipo duplicado. Ajuste os detalhes antes de salvar.");
   }, []);

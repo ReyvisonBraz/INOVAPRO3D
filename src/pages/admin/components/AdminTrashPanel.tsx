@@ -1,4 +1,5 @@
 import { AlertTriangle, RotateCcw, Trash2 } from "lucide-react";
+import { toJsDate } from "../../../lib/utils";
 import type { TrashEntry } from "../../../types/domain";
 import { AdminEmptyState, AdminMetric, AdminSectionHeader } from "./AdminPrimitives";
 
@@ -23,9 +24,8 @@ const COLLECTION_LABELS: Record<string, string> = {
 };
 
 function deletedDate(entry: TrashEntry): string {
-  const value = entry.deletedAt;
-  if (!value || typeof value.seconds !== "number") return "Agora";
-  return new Date(value.seconds * 1000).toLocaleString("pt-BR");
+  const parsed = toJsDate(entry.deletedAt);
+  return parsed ? parsed.toLocaleString("pt-BR") : "Agora";
 }
 
 export default function AdminTrashPanel({ items, blocked, onRestore, onDeletePermanently }: Props) {
@@ -68,7 +68,58 @@ export default function AdminTrashPanel({ items, blocked, onRestore, onDeletePer
         />
       </div>
 
-      <div className="admin-table-wrap overflow-x-auto no-scrollbar">
+      {/* Mobile cards */}
+      <div className="space-y-3 md:hidden">
+        {items.map((entry) => (
+          <article
+            key={entry.id}
+            className="space-y-3 rounded-2xl border border-white/10 bg-[#0e121a] p-4"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <span className="text-xs font-semibold text-blue-300">
+                  {COLLECTION_LABELS[entry.sourceCollection] || entry.sourceCollection}
+                </span>
+                <p className="mt-0.5 truncate text-sm font-semibold text-white">{entry.label}</p>
+                <p className="font-mono text-xs text-white/45">#{entry.originalId.slice(0, 10)}</p>
+              </div>
+              <span className="shrink-0 text-xs text-white/50">{deletedDate(entry)}</span>
+            </div>
+            <p className="text-xs text-white/50">
+              Excluído por: {entry.deletedBy || "Administrador"}
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => onRestore(entry)}
+                className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500/12 px-3 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-600 hover:text-white"
+              >
+                <RotateCcw className="h-4 w-4" /> Restaurar
+              </button>
+              <button
+                type="button"
+                onClick={() => onDeletePermanently(entry)}
+                title="Excluir permanentemente"
+                aria-label={`Excluir permanentemente ${entry.label}`}
+                className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-red-500/12 text-red-300 transition hover:bg-red-600 hover:text-white"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
+          </article>
+        ))}
+        {!blocked && items.length === 0 && (
+          <div className="admin-panel">
+            <AdminEmptyState
+              title="A lixeira está vazia"
+              description="Itens removidos pelo painel aparecerão aqui para restauração."
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Desktop table */}
+      <div className="admin-table-wrap hidden overflow-x-auto no-scrollbar md:block">
         <table className="admin-table min-w-[720px]">
           <thead>
             <tr>
@@ -89,12 +140,12 @@ export default function AdminTrashPanel({ items, blocked, onRestore, onDeletePer
                   <p className="max-w-[280px] truncate text-sm font-semibold text-white/85">
                     {entry.label}
                   </p>
-                  <p className="font-mono text-[10px] text-white/30">
+                  <p className="font-mono text-xs text-white/45">
                     #{entry.originalId.slice(0, 10)}
                   </p>
                 </td>
-                <td className="text-xs text-white/50">{deletedDate(entry)}</td>
-                <td className="max-w-[180px] truncate text-xs text-white/45">
+                <td className="text-xs text-white/55">{deletedDate(entry)}</td>
+                <td className="max-w-[180px] truncate text-xs text-white/50">
                   {entry.deletedBy || "Administrador"}
                 </td>
                 <td>
@@ -102,7 +153,7 @@ export default function AdminTrashPanel({ items, blocked, onRestore, onDeletePer
                     <button
                       type="button"
                       onClick={() => onRestore(entry)}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-500/10 px-2.5 text-[10px] font-bold uppercase tracking-wide text-emerald-300 transition hover:bg-emerald-500 hover:text-white"
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-emerald-500/12 px-3 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-600 hover:text-white"
                     >
                       <RotateCcw className="h-3.5 w-3.5" /> Restaurar
                     </button>
@@ -110,7 +161,8 @@ export default function AdminTrashPanel({ items, blocked, onRestore, onDeletePer
                       type="button"
                       onClick={() => onDeletePermanently(entry)}
                       title="Excluir permanentemente"
-                      className="grid h-8 w-8 place-items-center rounded-lg bg-red-500/10 text-red-300 transition hover:bg-red-500 hover:text-white"
+                      aria-label={`Excluir permanentemente ${entry.label}`}
+                      className="grid h-9 w-9 place-items-center rounded-lg bg-red-500/12 text-red-300 transition hover:bg-red-600 hover:text-white"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>

@@ -159,36 +159,36 @@ const AdminPrintersPanel: FC<AdminPrintersPanelProps> = memo(function AdminPrint
                   <div className="flex flex-wrap gap-2">
                     <button
                       onClick={() => onEdit(printer)}
-                      className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.025] text-[11px] font-semibold text-white/65 transition hover:bg-white/[0.06] hover:text-white"
+                      className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.025] text-xs font-semibold text-white/75 transition hover:bg-white/[0.06] hover:text-white"
                     >
                       <Pencil className="h-3.5 w-3.5" /> Editar
                     </button>
                     <button
                       onClick={() => onToggleActive(printer.id, isActive)}
                       className={cn(
-                        "h-9 rounded-lg border px-3 text-[11px] font-semibold transition",
+                        "min-h-10 rounded-xl border px-3 text-xs font-semibold transition",
                         isActive
-                          ? "border-emerald-400/20 bg-emerald-400/8 text-emerald-300 hover:bg-emerald-400/12"
-                          : "border-white/10 bg-white/[0.025] text-white/45 hover:text-white",
+                          ? "border-emerald-400/25 bg-emerald-400/10 text-emerald-300 hover:bg-emerald-400/15"
+                          : "border-white/10 bg-white/[0.025] text-white/55 hover:text-white",
                       )}
                     >
                       {isActive ? "Ativa" : "Inativa"}
                     </button>
                     <button
                       onClick={() => onDelete(printer)}
-                      className="grid h-9 w-9 place-items-center rounded-lg text-white/30 transition hover:bg-red-500/10 hover:text-red-300"
+                      className="grid h-10 w-10 place-items-center rounded-xl text-white/45 transition hover:bg-red-500/15 hover:text-red-300"
                       aria-label={`Excluir ${printer.name}`}
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-4 w-4" />
                     </button>
                   </div>
 
                   {!printer.isDefault && (
                     <button
                       onClick={() => onSetDefault(printer.id)}
-                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/[0.06] py-2 text-[11px] font-semibold text-white/45 transition hover:border-emerald-400/25 hover:text-emerald-200"
+                      className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] text-xs font-semibold text-white/60 transition hover:border-emerald-400/30 hover:text-emerald-200"
                     >
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Tornar padrao
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Tornar padrão
                     </button>
                   )}
                 </div>

@@ -46,7 +46,7 @@ export function Footer() {
   };
 
   return (
-    <footer className="mt-20 border-t border-border bg-surface-card px-4 pb-8 pt-12 sm:px-6 sm:pt-16 lg:px-8">
+    <footer className="mt-20 border-t border-border bg-surface-card px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-12 sm:px-6 sm:pt-16 md:pb-8 lg:px-8">
       <div className="mx-auto w-full max-w-7xl">
         <div className="mb-12 grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-12 lg:gap-10">
           {/* Brand */}

@@ -4,13 +4,25 @@ import { updateOrderItems } from "../../../services/orders";
 import { handleFirestoreError, OperationType } from "../../../services/firebase";
 import type { Order, OrderItem } from "../../../types/domain";
 
-export function useOrderEditing() {
+interface UseOrderEditingOptions {
+  onItemsUpdated?: (orderId: string, items: OrderItem[], total: number) => void;
+}
+
+export function useOrderEditing(options?: UseOrderEditingOptions) {
+  const onItemsUpdated = options?.onItemsUpdated;
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [editingItems, setEditingItems] = useState(false);
   const [editedItems, setEditedItems] = useState<OrderItem[]>([]);
+  const [isSavingItems, setIsSavingItems] = useState(false);
 
-  const handleToggleItemEditing = useCallback(() => {
-    if (!selectedOrder) return;
+  const selectOrder = useCallback((order: Order | null) => {
+    setSelectedOrder(order);
+    setEditingItems(false);
+    setEditedItems([]);
+  }, []);
+
+  const handleToggleItemEditing = useCallback(async () => {
+    if (!selectedOrder || isSavingItems) return;
 
     if (!editingItems) {
       setEditedItems(JSON.parse(JSON.stringify(selectedOrder.items || [])) as OrderItem[]);
@@ -18,22 +30,34 @@ export function useOrderEditing() {
       return;
     }
 
-    const newTotal = editedItems.reduce(
-      (total, item) => total + (item.price || 0) * (item.quantity || 1),
-      0,
+    const sanitizedItems = editedItems.map((item) => ({
+      ...item,
+      quantity: Math.max(1, Math.floor(Number(item.quantity) || 1)),
+      price: Math.max(0, Number(item.price) || 0),
+    }));
+    const newTotal = Number(
+      sanitizedItems
+        .reduce((total, item) => total + (item.price || 0) * (item.quantity || 1), 0)
+        .toFixed(2),
     );
-    void updateOrderItems(selectedOrder.id, editedItems, newTotal)
-      .then(() => {
-        setSelectedOrder((order) =>
-          order ? { ...order, items: editedItems, total: newTotal } : null,
-        );
-        toast.success("Itens atualizados!");
-      })
-      .catch((error) =>
-        handleFirestoreError(error, OperationType.UPDATE, `orders/${selectedOrder.id}`),
+
+    setIsSavingItems(true);
+    try {
+      await updateOrderItems(selectedOrder.id, sanitizedItems, newTotal);
+      setSelectedOrder((order) =>
+        order && order.id === selectedOrder.id
+          ? { ...order, items: sanitizedItems, total: newTotal }
+          : order,
       );
-    setEditingItems(false);
-  }, [editedItems, editingItems, selectedOrder]);
+      onItemsUpdated?.(selectedOrder.id, sanitizedItems, newTotal);
+      setEditingItems(false);
+      toast.success("Itens atualizados!");
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `orders/${selectedOrder.id}`);
+    } finally {
+      setIsSavingItems(false);
+    }
+  }, [editedItems, editingItems, isSavingItems, onItemsUpdated, selectedOrder]);
 
   const updateEditedItem = useCallback((index: number, patch: Partial<OrderItem>) => {
     setEditedItems((items) => {
@@ -46,8 +70,10 @@ export function useOrderEditing() {
   return {
     selectedOrder,
     setSelectedOrder,
+    selectOrder,
     editingItems,
     editedItems,
+    isSavingItems,
     handleToggleItemEditing,
     updateEditedItem,
   };

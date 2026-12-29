@@ -14,13 +14,8 @@ import type { AdminTabId } from "../../../lib/adminHelpers";
 import type { Customer, Order, Quote, QuoteProductSpec, Ticket } from "../../../types/domain";
 import { sanitizeProductSpec } from "../../../lib/calculatorSnapshot";
 import { buildCommercialQuoteMessage } from "../../../lib/quoteMessage";
+import { normalizeBrazilWhatsApp } from "../../../lib/adminLogic";
 import { InsufficientInventoryError, transitionOrderStatus } from "../../../services/inventory";
-
-function normalizeBrazilWhatsApp(rawPhone: string): string {
-  const digits = (rawPhone || "").replace(/\D/g, "");
-  if (!digits) return "";
-  return digits.startsWith("55") && digits.length >= 12 ? digits : `55${digits}`;
-}
 
 const CLOSED_QUOTE_STATUSES = new Set(["REJECTED", "CANCELED", "DISCARDED"]);
 
@@ -213,9 +208,11 @@ export function useQuoteAdmin({
         return;
       }
       const quantity =
-        "quantity" in q && Number(q.quantity) > 0
-          ? Number(q.quantity)
-          : Math.max(1, Number(editingQuoteQuantity) || 1);
+        selectedCustomer?.id === q.id && Number(editingQuoteQuantity) > 0
+          ? Math.max(1, Math.floor(Number(editingQuoteQuantity)))
+          : "quantity" in q && Number(q.quantity) > 0
+            ? Number(q.quantity)
+            : 1;
       const projectName =
         selectedCustomer?.id === q.id && editingQuoteFileName ? editingQuoteFileName : q.fileName;
       const text = buildCommercialQuoteMessage({

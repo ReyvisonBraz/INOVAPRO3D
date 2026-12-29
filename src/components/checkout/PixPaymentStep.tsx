@@ -160,31 +160,29 @@ function PixPaymentPending({
           </div>
         ) : (
           <>
-            <div className="flex flex-col items-center gap-4">
+            <div className="flex flex-col items-center gap-3.5">
               {payment.qrCodeBase64 && (
                 <img
                   src={`data:image/png;base64,${payment.qrCodeBase64}`}
                   alt="QR Code Pix"
-                  className="h-48 w-48 rounded-xl border border-border bg-white p-2"
+                  className="h-44 w-44 rounded-xl border border-border bg-white p-2 sm:h-48 sm:w-48"
                 />
               )}
               <p className="text-center text-sm text-secondary">
-                Escaneie o QR Code com o aplicativo do seu banco.
+                No celular, copie o código abaixo e cole no aplicativo do seu banco.
               </p>
             </div>
 
             <div className="space-y-2.5">
-              <p className="text-xs font-semibold text-dim">Ou copie o código Pix:</p>
+              <Button
+                className="min-h-12 w-full gap-2 rounded-xl bg-buy text-sm font-semibold text-white hover:bg-buy-dark"
+                onClick={onCopy}
+              >
+                <Copy className="h-4 w-4" /> Copiar código Pix (Copia e Cola)
+              </Button>
               <div className="max-h-24 overflow-y-auto break-all rounded-xl border border-border bg-surface p-3 font-mono text-xs text-foreground">
                 {payment.pixCode}
               </div>
-              <Button
-                variant="outline"
-                className="min-h-12 w-full gap-2 rounded-xl"
-                onClick={onCopy}
-              >
-                <Copy className="h-4 w-4" /> Copiar código Pix
-              </Button>
             </div>
 
             {remainingMs !== null && <PixCountdown remainingMs={remainingMs} />}
@@ -192,7 +190,7 @@ function PixPaymentPending({
           </>
         )}
       </div>
-      <Button className="min-h-13 w-full rounded-xl" onClick={onTrackOrder}>
+      <Button variant="outline" className="min-h-12 w-full rounded-xl" onClick={onTrackOrder}>
         Acompanhar pedido
       </Button>
     </section>
@@ -285,7 +283,7 @@ function useTimeRemaining(expiresAt?: string): number | null {
 
 function SectionTitle({ label }: { label: string }) {
   return (
-    <h3 className="flex items-center gap-3 text-[10px] font-black uppercase tracking-[0.3em] text-primary sm:text-xs">
+    <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary">
       <QrCode className="h-4 w-4" /> {label}
     </h3>
   );

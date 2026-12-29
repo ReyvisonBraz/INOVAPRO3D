@@ -26,6 +26,8 @@ import { CartSheet } from "./CartSheet";
 import { PushBell } from "../notifications/PushBell";
 import { useAuth } from "../../contexts/AuthContext";
 import { useCart } from "../../contexts/CartContext";
+import { useBodyScrollLock } from "../../hooks/useBodyScrollLock";
+import { SPRING_PILL, SPRING_SHEET, SPRING_TACTILE } from "../../lib/motion";
 import {
   buildCategoryTree,
   categoryNameToSlug,
@@ -35,22 +37,29 @@ import { useFirestoreCollection } from "../../hooks/useFirestoreCollection";
 import type { Category } from "../../types/domain";
 
 export function Navbar() {
-  const { user, profile, loginWithGoogle, logout, updateProfile } = useAuth();
-  const { items } = useCart();
-  const [isCartOpen, setIsCartOpen] = useState(false);
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const { user, profile, loginWithGoogle, logout } = useAuth();
+  const { totalItems: cartCount, isOpen: isCartOpen, openCart, closeCart } = useCart();
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  // Guarda a key da rota em que o menu foi aberto: fecha automaticamente ao navegar sem useEffect.
+  const [openMenuLocationKey, setOpenMenuLocationKey] = useState<string | null>(null);
+  const isMobileMenuOpen = openMenuLocationKey === location.key;
+  const setIsMobileMenuOpen = (next: boolean | ((prev: boolean) => boolean)) => {
+    setOpenMenuLocationKey((current) => {
+      const currentlyOpen = current === location.key;
+      const shouldOpen = typeof next === "function" ? next(currentlyOpen) : next;
+      return shouldOpen ? location.key : null;
+    });
+  };
+
   const [scrolled, setScrolled] = useState(false);
-  const [phoneInput, setPhoneInput] = useState("");
-  const [isSavingPhone, setIsSavingPhone] = useState(false);
-  const [isDismissed, setIsDismissed] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [isCatalogOpen, setIsCatalogOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const catalogRef = useRef<HTMLDivElement>(null);
-  const location = useLocation();
-  const navigate = useNavigate();
 
-  const shouldShowPhoneOnboarding = Boolean(user && profile && !profile.phone && !isDismissed);
+  useBodyScrollLock(isMobileMenuOpen);
 
   useEffect(() => {
     let ticking = false;
@@ -84,7 +93,7 @@ export function Navbar() {
       if (event.key === "Escape") {
         setIsProfileMenuOpen(false);
         setIsCatalogOpen(false);
-        setIsMobileMenuOpen(false);
+        setOpenMenuLocationKey(null);
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
@@ -109,7 +118,6 @@ export function Navbar() {
   ];
 
   const adminLinks = [{ name: "Calculadora", path: "/calculadora", icon: Calculator }];
-  const cartCount = items.reduce((sum, item) => sum + item.quantity, 0);
 
   const handleLogin = async () => {
     try {
@@ -123,22 +131,8 @@ export function Navbar() {
     }
   };
 
-  const handleSavePhone = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!phoneInput.trim()) return;
-    setIsSavingPhone(true);
-    try {
-      await updateProfile({ phone: phoneInput.trim() });
-      setIsDismissed(true);
-    } catch (err) {
-      console.error("Failed to save phone number:", err);
-    } finally {
-      setIsSavingPhone(false);
-    }
-  };
-
   const closeMenus = () => {
-    setIsMobileMenuOpen(false);
+    setOpenMenuLocationKey(null);
     setIsCatalogOpen(false);
     setIsProfileMenuOpen(false);
   };
@@ -147,7 +141,7 @@ export function Navbar() {
     <>
       <nav
         aria-label="Navegação principal"
-        className={`fixed left-0 right-0 top-0 z-50 flex h-16 items-center justify-between gap-2 px-4 transition-all duration-200 sm:px-6 lg:px-8 ${
+        className={`fixed left-0 right-0 top-0 z-50 flex h-16 items-center justify-between gap-2 px-3.5 transition-all duration-200 sm:px-6 lg:px-8 ${
           scrolled
             ? "border-b border-border bg-surface/95 shadow-xs backdrop-blur-md"
             : "border-b border-border/60 bg-surface/90 backdrop-blur-sm"
@@ -160,7 +154,7 @@ export function Navbar() {
         >
           <BrandLogo
             markClassName="h-8 w-8 sm:h-9 sm:w-9"
-            wordmarkClassName="text-base sm:text-lg"
+            wordmarkClassName="text-[15px] sm:text-lg"
           />
         </Link>
 
@@ -179,14 +173,21 @@ export function Navbar() {
               aria-expanded={isCatalogOpen}
               className={`relative flex h-10 items-center gap-1.5 rounded-xl px-3.5 text-[13px] font-semibold transition-colors ${
                 location.pathname === "/catalogo" || isCatalogOpen
-                  ? "bg-primary text-white"
+                  ? "text-white"
                   : "text-secondary hover:bg-surface-elevated hover:text-foreground"
               }`}
             >
-              <Folder className="h-4 w-4" />
-              Catálogo
+              {(location.pathname === "/catalogo" || isCatalogOpen) && (
+                <motion.span
+                  layoutId="desktop-nav-pill"
+                  transition={SPRING_PILL}
+                  className="absolute inset-0 -z-0 rounded-xl bg-primary"
+                />
+              )}
+              <Folder className="relative z-10 h-4 w-4" />
+              <span className="relative z-10">Catálogo</span>
               <ChevronDown
-                className={`h-3.5 w-3.5 transition-transform ${isCatalogOpen ? "rotate-180" : ""}`}
+                className={`relative z-10 h-3.5 w-3.5 transition-transform ${isCatalogOpen ? "rotate-180" : ""}`}
               />
             </button>
 
@@ -197,13 +198,13 @@ export function Navbar() {
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 6, scale: 0.98 }}
                   transition={{ duration: 0.14 }}
-                  className="absolute left-1/2 top-full mt-2 w-64 -translate-x-1/2 origin-top"
+                  className="absolute left-1/2 top-full mt-2 w-72 -translate-x-1/2 origin-top"
                 >
                   <div className="max-h-[60vh] overflow-y-auto rounded-2xl border border-border bg-surface-card p-2 shadow-xl">
                     <Link
                       to="/catalogo"
                       onClick={() => setIsCatalogOpen(false)}
-                      className="mb-1 flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/10"
+                      className="mb-1 flex min-h-11 items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/10"
                     >
                       <Box className="h-4 w-4" />
                       Ver todo o catálogo
@@ -256,25 +257,27 @@ export function Navbar() {
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          <ThemeToggle className="hidden sm:inline-flex" />
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <ThemeToggle />
 
           <PushBell />
 
           <button
             type="button"
-            onClick={() => setIsCartOpen(true)}
-            className="relative flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-surface-card text-foreground transition-colors hover:border-border-strong hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            onClick={openCart}
+            className="relative hidden h-11 w-11 items-center justify-center rounded-xl border border-border bg-surface-card text-foreground transition-colors hover:border-border-strong hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:flex"
             aria-label={`Abrir carrinho${cartCount > 0 ? ` (${cartCount} ${cartCount === 1 ? "item" : "itens"})` : ""}`}
           >
             <ShoppingBag className="h-5 w-5" />
             <AnimatePresence>
               {cartCount > 0 && (
                 <motion.span
-                  initial={{ scale: 0 }}
-                  animate={{ scale: 1 }}
-                  exit={{ scale: 0 }}
-                  className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs font-bold text-white"
+                  key={cartCount}
+                  initial={{ scale: 0.6, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  exit={{ scale: 0, opacity: 0 }}
+                  transition={SPRING_TACTILE}
+                  className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 font-mono text-xs font-bold text-white"
                 >
                   {cartCount}
                 </motion.span>
@@ -282,26 +285,28 @@ export function Navbar() {
             </AnimatePresence>
           </button>
 
-          <div className="hidden h-7 w-px bg-border sm:block" aria-hidden="true" />
+          <div className="hidden h-7 w-px bg-border md:block" aria-hidden="true" />
 
-          {user ? (
-            <ProfileMenu
-              user={user}
-              profileRole={profile?.role || "CUSTOMER"}
-              isOpen={isProfileMenuOpen}
-              setIsOpen={setIsProfileMenuOpen}
-              logout={logout}
-              refEl={profileMenuRef}
-            />
-          ) : (
-            <Button
-              size="sm"
-              className="hidden h-11 rounded-xl px-4 text-xs font-semibold sm:inline-flex"
-              onClick={handleLogin}
-            >
-              Entrar
-            </Button>
-          )}
+          <div className="hidden md:flex">
+            {user ? (
+              <ProfileMenu
+                user={user}
+                profileRole={profile?.role || "CUSTOMER"}
+                isOpen={isProfileMenuOpen}
+                setIsOpen={setIsProfileMenuOpen}
+                logout={logout}
+                refEl={profileMenuRef}
+              />
+            ) : (
+              <Button
+                size="sm"
+                className="h-11 rounded-xl px-4 text-xs font-semibold"
+                onClick={handleLogin}
+              >
+                Entrar
+              </Button>
+            )}
+          </div>
 
           <button
             type="button"
@@ -317,169 +322,152 @@ export function Navbar() {
 
       <AnimatePresence>
         {isMobileMenuOpen && (
-          <motion.div
-            initial={{ opacity: 0, y: -12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -12 }}
-            transition={{ duration: 0.18 }}
-            className="fixed inset-0 z-40 flex flex-col bg-surface px-4 pb-6 pt-20 lg:hidden"
-          >
-            <div className="mb-4 rounded-2xl border border-border bg-surface-card p-4">
-              <p className="text-xs font-semibold text-primary">Catálogo 3D</p>
-              <p className="mt-1 font-display text-lg font-bold text-foreground">
-                Peças prontas e sob encomenda
-              </p>
-              <Link
-                to="/catalogo"
-                onClick={closeMenus}
-                className="mt-3 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-dark"
-              >
-                Ver catálogo e comprar
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-            </div>
-
-            <div className="flex flex-1 flex-col gap-2 overflow-y-auto pb-6">
-              <ThemeToggle showLabel />
-
-              {navLinks.map((link) => (
+          <div className="fixed inset-0 z-40 flex justify-end lg:hidden">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={closeMenus}
+              className="absolute inset-0 bg-slate-950/45 backdrop-blur-xs"
+            />
+            <motion.aside
+              initial={{ x: "100%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "100%" }}
+              transition={SPRING_SHEET}
+              aria-label="Menu de navegação"
+              className="relative z-10 flex h-full w-full flex-col border-l border-border bg-surface px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-20 shadow-2xl sm:max-w-sm"
+            >
+              <div className="mb-4 rounded-2xl border border-border bg-surface-card p-4">
+                <p className="text-xs font-semibold text-primary">Catálogo 3D</p>
+                <p className="mt-1 font-display text-lg font-bold text-foreground">
+                  Peças prontas e sob encomenda
+                </p>
                 <Link
-                  key={link.path}
-                  to={link.path}
+                  to="/catalogo"
+                  onClick={closeMenus}
+                  className="mt-3 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-dark"
+                >
+                  Ver catálogo e comprar
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              </div>
+
+              <div className="flex flex-1 flex-col gap-2 overflow-y-auto overscroll-contain pb-6">
+                <ThemeToggle showLabel />
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeMenus();
+                    openCart();
+                  }}
+                  className="flex min-h-12 w-full items-center justify-between rounded-xl border border-border bg-surface-card px-4 py-3 text-sm font-semibold text-foreground transition-colors hover:bg-surface-elevated"
+                >
+                  <span className="flex items-center gap-3">
+                    <ShoppingBag className="h-5 w-5 text-primary" />
+                    Meu carrinho
+                  </span>
+                  {cartCount > 0 && (
+                    <span className="rounded-full bg-primary px-2 py-0.5 font-mono text-xs font-bold text-white">
+                      {cartCount}
+                    </span>
+                  )}
+                </button>
+
+                {navLinks.map((link) => (
+                  <Link
+                    key={link.path}
+                    to={link.path}
+                    onClick={closeMenus}
+                    className="flex min-h-12 items-center gap-3 rounded-xl border border-border bg-surface-card px-4 py-3 text-sm font-semibold text-foreground transition-colors hover:bg-surface-elevated"
+                  >
+                    <link.icon className="h-5 w-5 text-primary" />
+                    {link.name}
+                  </Link>
+                ))}
+
+                <Link
+                  to="/catalogo"
                   onClick={closeMenus}
                   className="flex min-h-12 items-center gap-3 rounded-xl border border-border bg-surface-card px-4 py-3 text-sm font-semibold text-foreground transition-colors hover:bg-surface-elevated"
                 >
-                  <link.icon className="h-5 w-5 text-primary" />
-                  {link.name}
+                  <Folder className="h-5 w-5 text-primary" />
+                  Todas as categorias
                 </Link>
-              ))}
 
-              <Link
-                to="/catalogo"
-                onClick={closeMenus}
-                className="flex min-h-12 items-center gap-3 rounded-xl border border-border bg-surface-card px-4 py-3 text-sm font-semibold text-foreground transition-colors hover:bg-surface-elevated"
-              >
-                <Folder className="h-5 w-5 text-primary" />
-                Todas as categorias
-              </Link>
+                {categoryTree.map((node) => (
+                  <MobileCategoryItem
+                    key={node.category.id}
+                    node={node}
+                    depth={0}
+                    onClose={closeMenus}
+                  />
+                ))}
 
-              {categoryTree.map((node) => (
-                <MobileCategoryItem
-                  key={node.category.id}
-                  node={node}
-                  depth={0}
-                  onClose={closeMenus}
-                />
-              ))}
+                {profile?.role === "ADMIN" && (
+                  <>
+                    <div className="my-2 h-px bg-border" />
+                    <Link
+                      to="/admin"
+                      onClick={closeMenus}
+                      className="flex min-h-12 items-center rounded-xl border border-border bg-surface-card px-4 py-3 text-sm font-semibold text-foreground hover:bg-surface-elevated"
+                    >
+                      Painel Admin
+                    </Link>
+                    <Link
+                      to="/calculadora"
+                      onClick={closeMenus}
+                      className="flex min-h-12 items-center rounded-xl border border-border bg-surface-card px-4 py-3 text-sm font-semibold text-foreground hover:bg-surface-elevated"
+                    >
+                      Calculadora
+                    </Link>
+                  </>
+                )}
 
-              {profile?.role === "ADMIN" && (
-                <>
-                  <div className="my-2 h-px bg-border" />
-                  <Link
-                    to="/admin"
-                    onClick={closeMenus}
-                    className="flex min-h-12 items-center rounded-xl border border-border bg-surface-card px-4 py-3 text-sm font-semibold text-foreground hover:bg-surface-elevated"
-                  >
-                    Painel Admin
-                  </Link>
-                  <Link
-                    to="/calculadora"
-                    onClick={closeMenus}
-                    className="flex min-h-12 items-center rounded-xl border border-border bg-surface-card px-4 py-3 text-sm font-semibold text-foreground hover:bg-surface-elevated"
-                  >
-                    Calculadora
-                  </Link>
-                </>
-              )}
-
-              {user ? (
-                <>
-                  <div className="my-2 h-px bg-border" />
-                  <Link
-                    to="/meus-pedidos"
-                    onClick={closeMenus}
-                    className="flex min-h-12 items-center gap-3 rounded-xl border border-border bg-surface-card px-4 py-3 text-sm font-semibold text-foreground hover:bg-surface-elevated"
-                  >
-                    <UserIcon className="h-5 w-5 text-primary" />
-                    Meus Pedidos
-                  </Link>
-                  <button
-                    type="button"
+                {user ? (
+                  <>
+                    <div className="my-2 h-px bg-border" />
+                    <Link
+                      to="/meus-pedidos"
+                      onClick={closeMenus}
+                      className="flex min-h-12 items-center gap-3 rounded-xl border border-border bg-surface-card px-4 py-3 text-sm font-semibold text-foreground hover:bg-surface-elevated"
+                    >
+                      <UserIcon className="h-5 w-5 text-primary" />
+                      Meus Pedidos
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        logout();
+                        closeMenus();
+                      }}
+                      className="flex min-h-12 w-full items-center gap-3 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm font-semibold text-red-700 transition-colors hover:bg-red-500/15 dark:text-red-300"
+                    >
+                      <LogOut className="h-5 w-5" />
+                      Sair da conta
+                    </button>
+                  </>
+                ) : (
+                  <Button
+                    size="md"
+                    className="mt-2 min-h-12 w-full rounded-xl"
                     onClick={() => {
-                      logout();
                       closeMenus();
+                      void handleLogin();
                     }}
-                    className="flex min-h-12 w-full items-center gap-3 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm font-semibold text-red-700 transition-colors hover:bg-red-500/15 dark:text-red-300"
                   >
-                    <LogOut className="h-5 w-5" />
-                    Sair da conta
-                  </button>
-                </>
-              ) : (
-                <Button
-                  size="md"
-                  className="mt-2 min-h-12 w-full rounded-xl"
-                  onClick={() => {
-                    closeMenus();
-                    void handleLogin();
-                  }}
-                >
-                  Entrar com Google
-                </Button>
-              )}
-            </div>
-          </motion.div>
+                    Entrar com Google
+                  </Button>
+                )}
+              </div>
+            </motion.aside>
+          </div>
         )}
       </AnimatePresence>
 
-      <CartSheet isOpen={isCartOpen} onClose={() => setIsCartOpen(false)} />
+      <CartSheet isOpen={isCartOpen} onClose={closeCart} />
       <div className="h-16" aria-hidden="true" />
-
-      <AnimatePresence>
-        {shouldShowPhoneOnboarding && (
-          <motion.div
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            className="relative z-40 w-full border-b border-border bg-surface-elevated"
-          >
-            <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-4 py-3 sm:flex-row sm:px-6 lg:px-8">
-              <p className="text-xs font-medium leading-relaxed text-secondary">
-                Cadastre seu WhatsApp para receber atualizações sobre seus pedidos.
-              </p>
-              <form
-                onSubmit={handleSavePhone}
-                className="flex w-full shrink-0 items-center justify-end gap-2 sm:w-auto"
-              >
-                <input
-                  type="tel"
-                  placeholder="(00) 99999-9999"
-                  aria-label="WhatsApp"
-                  value={phoneInput}
-                  onChange={(event) => setPhoneInput(event.target.value)}
-                  disabled={isSavingPhone}
-                  className="min-h-11 w-full rounded-xl border border-border-strong bg-surface-card px-3.5 py-2 font-mono text-sm text-foreground outline-none transition-colors placeholder:text-subtle focus:border-primary sm:w-48"
-                />
-                <Button
-                  type="submit"
-                  size="sm"
-                  disabled={isSavingPhone}
-                  className="min-h-11 shrink-0 rounded-xl px-4 text-xs font-semibold"
-                >
-                  {isSavingPhone ? "Salvando..." : "Salvar"}
-                </Button>
-                <button
-                  type="button"
-                  onClick={() => setIsDismissed(true)}
-                  className="min-h-11 shrink-0 px-2 text-xs font-medium text-dim transition-colors hover:text-foreground"
-                >
-                  Agora não
-                </button>
-              </form>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </>
   );
 }
@@ -499,13 +487,18 @@ function NavPill({
     <Link
       to={path}
       className={`relative flex h-10 items-center gap-1.5 rounded-xl px-3.5 text-[13px] font-semibold transition-colors ${
-        active
-          ? "bg-primary text-white"
-          : "text-secondary hover:bg-surface-elevated hover:text-foreground"
+        active ? "text-white" : "text-secondary hover:bg-surface-elevated hover:text-foreground"
       }`}
     >
-      {Icon && <Icon className="h-4 w-4" />}
-      {name}
+      {active && (
+        <motion.span
+          layoutId="desktop-nav-pill"
+          transition={SPRING_PILL}
+          className="absolute inset-0 -z-0 rounded-xl bg-primary"
+        />
+      )}
+      {Icon && <Icon className="relative z-10 h-4 w-4" />}
+      <span className="relative z-10">{name}</span>
     </Link>
   );
 }
@@ -525,41 +518,38 @@ function CatalogDropdownItem({
 
   return (
     <div>
-      <Link
-        to={`/catalogo?categoria=${slug}`}
-        onClick={onClose}
-        className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold text-secondary transition-colors hover:bg-surface-elevated hover:text-foreground"
-        style={{ paddingLeft: `${12 + depth * 16}px` }}
+      <div
+        className="flex items-center rounded-xl transition-colors hover:bg-surface-elevated"
+        style={{ paddingLeft: `${Math.min(depth, 3) * 14}px` }}
       >
-        {hasChildren ? (
+        <Link
+          to={`/catalogo?categoria=${slug}`}
+          onClick={onClose}
+          className="flex min-h-10 min-w-0 flex-1 items-center gap-2 px-3 py-2 text-xs font-semibold text-secondary hover:text-foreground"
+        >
+          {expanded ? (
+            <FolderOpen className="h-4 w-4 shrink-0 text-primary" />
+          ) : (
+            <Folder className="h-4 w-4 shrink-0 text-dim" />
+          )}
+          <span className="truncate">{node.category.name}</span>
+        </Link>
+        {hasChildren && (
           <button
             type="button"
+            aria-expanded={expanded}
             aria-label={
               expanded ? `Recolher ${node.category.name}` : `Expandir ${node.category.name}`
             }
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              setExpanded((v) => !v);
-            }}
-            className="rounded p-0.5 transition-colors hover:bg-border"
+            onClick={() => setExpanded((v) => !v)}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-dim transition-colors hover:bg-border hover:text-foreground"
           >
-            {expanded ? (
-              <FolderOpen className="h-4 w-4 text-primary" />
-            ) : (
-              <Folder className="h-4 w-4 text-dim" />
-            )}
+            <ChevronRight
+              className={`h-3.5 w-3.5 transition-transform ${expanded ? "rotate-90" : ""}`}
+            />
           </button>
-        ) : (
-          <Folder className="h-4 w-4 text-dim" />
         )}
-        <span className="flex-1 truncate">{node.category.name}</span>
-        {hasChildren && (
-          <ChevronRight
-            className={`h-3.5 w-3.5 text-dim transition-transform ${expanded ? "rotate-90" : ""}`}
-          />
-        )}
-      </Link>
+      </div>
 
       <AnimatePresence>
         {expanded && hasChildren && (
@@ -600,41 +590,38 @@ function MobileCategoryItem({
 
   return (
     <div>
-      <Link
-        to={`/catalogo?categoria=${slug}`}
-        onClick={onClose}
-        className="flex min-h-11 items-center gap-3 rounded-xl border border-border bg-surface-card px-4 py-2.5 text-sm font-medium text-secondary transition-colors hover:text-foreground"
-        style={{ marginLeft: `${depth * 12}px` }}
+      <div
+        className="flex min-h-11 items-center overflow-hidden rounded-xl border border-border bg-surface-card"
+        style={{ marginLeft: `${Math.min(depth, 3) * 10}px` }}
       >
-        {hasChildren ? (
+        <Link
+          to={`/catalogo?categoria=${slug}`}
+          onClick={onClose}
+          className="flex min-h-11 min-w-0 flex-1 items-center gap-3 px-4 py-2.5 text-sm font-medium text-secondary transition-colors hover:text-foreground"
+        >
+          {expanded ? (
+            <FolderOpen className="h-4 w-4 shrink-0 text-primary" />
+          ) : (
+            <Folder className="h-4 w-4 shrink-0 text-dim" />
+          )}
+          <span className="truncate">{node.category.name}</span>
+        </Link>
+        {hasChildren && (
           <button
             type="button"
+            aria-expanded={expanded}
             aria-label={
               expanded ? `Recolher ${node.category.name}` : `Expandir ${node.category.name}`
             }
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              setExpanded((v) => !v);
-            }}
-            className="p-1"
+            onClick={() => setExpanded((v) => !v)}
+            className="flex h-11 w-11 shrink-0 items-center justify-center border-l border-border text-dim transition-colors hover:bg-surface-elevated hover:text-foreground"
           >
-            {expanded ? (
-              <FolderOpen className="h-4 w-4 text-primary" />
-            ) : (
-              <Folder className="h-4 w-4 text-dim" />
-            )}
+            <ChevronDown
+              className={`h-4 w-4 transition-transform ${expanded ? "rotate-180" : ""}`}
+            />
           </button>
-        ) : (
-          <Folder className="h-4 w-4 text-dim" />
         )}
-        <span className="flex-1 truncate">{node.category.name}</span>
-        {hasChildren && (
-          <ChevronDown
-            className={`h-4 w-4 text-dim transition-transform ${expanded ? "rotate-180" : ""}`}
-          />
-        )}
-      </Link>
+      </div>
 
       <AnimatePresence>
         {expanded && hasChildren && (

@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { addDoc, collection, serverTimestamp } from "firebase/firestore";
-import { Plus, Trash2, X } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { auth, db } from "../../../services/firebase";
 import { Button } from "../../../components/ui/Button";
@@ -15,6 +15,7 @@ import type {
   OrderItem,
   Product,
 } from "../../../types/domain";
+import { AdminModal } from "./AdminModal";
 
 interface Props {
   initialMode: "order" | "quote";
@@ -25,7 +26,7 @@ interface Props {
   onSaved: () => void;
 }
 
-const fieldClass = "admin-input w-full";
+const fieldClass = "admin-input min-h-11 w-full";
 
 export function AdminManualSaleModal({
   initialMode,
@@ -37,8 +38,10 @@ export function AdminManualSaleModal({
 }: Props) {
   const [mode, setMode] = useState(initialMode);
   const [customerId, setCustomerId] = useState("");
+  const [catalogSelectValue, setCatalogSelectValue] = useState("");
   const [items, setItems] = useState<OrderItem[]>([]);
   const [name, setName] = useState("");
+  const [imageDraft, setImageDraft] = useState("");
   const [price, setPrice] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [materialId, setMaterialId] = useState("");
@@ -85,12 +88,14 @@ export function AdminManualSaleModal({
         name: name.trim(),
         price,
         quantity,
+        image: imageDraft || undefined,
         type: "PRODUCT",
         materialId: materialId || undefined,
         materialUsages,
       },
     ]);
     setName("");
+    setImageDraft("");
     setPrice(0);
     setQuantity(1);
     setMaterialId("");
@@ -99,9 +104,11 @@ export function AdminManualSaleModal({
 
   const addCatalogProduct = (productId: string) => {
     const product = products.find((entry) => entry.id === productId);
+    setCatalogSelectValue("");
     if (!product) return;
     setName(product.name);
     setPrice(product.basePrice);
+    setImageDraft(product.images?.[0] || "");
   };
 
   const submit = async (event: FormEvent) => {
@@ -177,26 +184,28 @@ export function AdminManualSaleModal({
         }
       } else {
         const first = items[0];
+        const totalQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
+        const totalGrams = usages.reduce((sum, usage) => sum + (usage.estimatedGrams || 0), 0);
+        const materialLabel =
+          first.materialUsages?.[0]?.materialName ||
+          materials.find((entry) => entry.id === first.materialId)?.name ||
+          "PLA Pro";
         const quotePayload = buildQuotePayload({
           clientName: customer.name ?? "Cliente",
           phone: customer.whatsapp || customer.phone || "",
           customerId: customer.id,
           pieceName: first.name,
-          materialLabel: first.materialId || "manual",
-          weight: 0,
+          materialLabel,
+          weight: totalGrams,
           printTime: "",
-          quantity: items.reduce((sum, item) => sum + item.quantity, 0),
+          quantity: totalQuantity,
           price: total,
-          unitPrice:
-            total /
-            Math.max(
-              1,
-              items.reduce((sum, item) => sum + item.quantity, 0),
-            ),
+          unitPrice: total / Math.max(1, totalQuantity),
           materialUsages: usages,
           customerNotes,
           notes: internalNotes,
           validUntil: validUntil || undefined,
+          imageUrl: first.image || undefined,
         });
         await addDoc(collection(db, "quotes"), {
           ...quotePayload,
@@ -204,51 +213,62 @@ export function AdminManualSaleModal({
           source: "manual",
           infill: first.infill ?? 20,
         });
-        toast.success("Orcamento manual criado.");
+        toast.success("Orçamento manual criado.");
       }
       await onSaved();
       onClose();
     } catch (error) {
       console.error(error);
-      toast.error("Nao foi possivel salvar. Verifique sua permissao de administrador.");
+      toast.error("Não foi possível salvar. Verifique sua permissão de administrador.");
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-[120] overflow-y-auto bg-black/75 p-3 backdrop-blur-md sm:p-6">
-      <form
-        onSubmit={submit}
-        className="mx-auto my-3 max-w-5xl overflow-hidden rounded-2xl border border-white/10 bg-[#11141b] shadow-2xl sm:my-6"
-      >
-        <div className="flex items-start justify-between gap-4 border-b border-white/[0.07] px-5 py-4 sm:px-6">
-          <div>
-            <p className="admin-eyebrow">Venda assistida</p>
-            <h2 className="text-lg font-semibold text-white">Montador manual</h2>
-            <p className="mt-1 text-xs text-white/40">
-              Crie a proposta e registre o consumo de producao no mesmo fluxo.
-            </p>
-          </div>
-          <button
+    <AdminModal
+      onClose={onClose}
+      size="xl"
+      eyebrow="Venda assistida"
+      title="Montador manual"
+      description="Crie a proposta ou pedido e registre o consumo de produção no mesmo fluxo."
+      closeLabel="Fechar montador manual"
+      footer={
+        <div className="flex flex-col-reverse justify-end gap-2 sm:flex-row">
+          <Button
             type="button"
+            variant="outline"
             onClick={onClose}
-            className="grid h-8 w-8 place-items-center rounded-lg text-white/40 transition hover:bg-white/[0.06] hover:text-white"
-            aria-label="Fechar"
+            className="min-h-11 rounded-xl border-white/12 px-4 text-xs"
           >
-            <X className="h-4 w-4" />
-          </button>
+            Cancelar
+          </Button>
+          <Button
+            type="submit"
+            form="manual-sale-form"
+            disabled={saving || !items.length}
+            className="min-h-11 rounded-xl px-5 text-xs font-semibold shadow-none"
+          >
+            {saving ? "Salvando..." : mode === "order" ? "Criar pedido" : "Criar orçamento"}
+          </Button>
         </div>
-        <div className="space-y-5 p-5 sm:p-6">
-          <div className="grid gap-3 md:grid-cols-3">
+      }
+    >
+      <form id="manual-sale-form" onSubmit={submit} className="space-y-5">
+        <div className="grid gap-3 md:grid-cols-3">
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-white/75">Tipo</label>
             <select
               value={mode}
               onChange={(e) => setMode(e.target.value as "order" | "quote")}
               className={fieldClass}
             >
               <option value="order">Criar pedido</option>
-              <option value="quote">Criar orcamento</option>
+              <option value="quote">Criar orçamento</option>
             </select>
+          </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-white/75">Cliente</label>
             <select
               required
               value={customerId}
@@ -258,214 +278,239 @@ export function AdminManualSaleModal({
               <option value="">Selecione o cliente</option>
               {customers.map((entry) => (
                 <option key={entry.id} value={entry.id}>
-                  {entry.name} - {entry.email}
+                  {entry.name} {entry.email ? `- ${entry.email}` : ""}
                 </option>
               ))}
             </select>
-            {mode === "quote" && (
+          </div>
+          {mode === "quote" && (
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-white/75">Validade</label>
               <input
                 type="date"
                 value={validUntil}
                 onChange={(e) => setValidUntil(e.target.value)}
                 className={fieldClass}
-                title="Validade do orcamento"
+                title="Validade do orçamento"
               />
-            )}
-          </div>
-
-          {mode === "order" && (
-            <div className="grid gap-3 rounded-xl border border-white/[0.07] bg-white/[0.018] p-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <label className="block text-[11px] font-semibold uppercase tracking-wide text-white/55">
-                  Situação financeira inicial
-                </label>
-                <select
-                  value={initialPaymentMode}
-                  onChange={(e) => setInitialPaymentMode(e.target.value as "PENDING" | "PAID")}
-                  className={fieldClass}
-                >
-                  <option value="PENDING">A receber (padrão)</option>
-                  <option value="PAID">Pago integralmente</option>
-                </select>
-              </div>
-              <div className="space-y-1.5">
-                <label className="block text-[11px] font-semibold uppercase tracking-wide text-white/55">
-                  Etapa inicial de produção
-                </label>
-                <select
-                  value={releaseToQueue ? "QUEUE" : "PENDING_PAYMENT"}
-                  onChange={(e) => setReleaseToQueue(e.target.value === "QUEUE")}
-                  className={fieldClass}
-                >
-                  <option value="PENDING_PAYMENT">Aguardando liberação</option>
-                  <option value="QUEUE">Liberar direto para fila (reserva estoque)</option>
-                </select>
-              </div>
             </div>
           )}
+        </div>
 
-          <div className="rounded-xl border border-white/[0.07] bg-white/[0.018] p-4">
-            <div className="mb-3">
-              <h3 className="text-sm font-semibold text-white">Adicionar item</h3>
-              <p className="mt-1 text-[11px] text-white/38">
-                Use o catalogo ou descreva uma peca personalizada.
-              </p>
-            </div>
-            <div className="mb-3 grid gap-3 md:grid-cols-5">
+        {mode === "order" && (
+          <div className="grid gap-3 rounded-xl border border-white/[0.08] bg-white/[0.02] p-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-white/75">
+                Situação financeira inicial
+              </label>
               <select
-                defaultValue=""
-                onChange={(e) => addCatalogProduct(e.target.value)}
+                value={initialPaymentMode}
+                onChange={(e) => setInitialPaymentMode(e.target.value as "PENDING" | "PAID")}
                 className={fieldClass}
               >
-                <option value="">Usar produto do catalogo...</option>
-                {products.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
+                <option value="PENDING">A receber (padrão)</option>
+                <option value="PAID">Pago integralmente</option>
               </select>
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Item personalizado"
-                className={fieldClass}
-              />
-              <NumberField
-                min={0}
-                step={0.01}
-                value={price}
-                onChange={setPrice}
-                placeholder="Valor unitario"
-                className={fieldClass}
-              />
-              <NumberField
-                min={1}
-                value={quantity}
-                onChange={setQuantity}
-                placeholder="Quantidade"
-                className={fieldClass}
-              />
-              <Button
-                type="button"
-                onClick={addItem}
-                className="h-[38px] rounded-lg px-3 text-[11px] shadow-none"
-              >
-                <Plus className="h-3.5 w-3.5" /> Adicionar
-              </Button>
             </div>
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-white/75">
+                Etapa inicial de produção
+              </label>
               <select
-                value={materialId}
-                onChange={(e) => setMaterialId(e.target.value)}
+                value={releaseToQueue ? "QUEUE" : "PENDING_PAYMENT"}
+                onChange={(e) => setReleaseToQueue(e.target.value === "QUEUE")}
                 className={fieldClass}
               >
-                <option value="">Sem consumo informado</option>
-                {materials.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name} ({Math.max(0, (m.stockGrams ?? 0) - (m.reservedGrams ?? 0))}g livres)
-                  </option>
-                ))}
+                <option value="PENDING_PAYMENT">Aguardando liberação</option>
+                <option value="QUEUE">Liberar direto para fila (reserva estoque)</option>
               </select>
-              <NumberField
-                min={0}
-                value={grams}
-                onChange={setGrams}
-                placeholder="Consumo total deste item (g)"
-                className={fieldClass}
-              />
             </div>
           </div>
+        )}
 
-          <div className="space-y-2">
-            {items.map((item) => (
-              <div
-                key={item.id}
-                className="flex items-center justify-between gap-3 rounded-lg border border-white/[0.06] bg-white/[0.025] p-3 text-xs"
-              >
-                <div>
-                  <strong className="font-semibold text-white">
+        <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4">
+          <div className="mb-3">
+            <h3 className="text-sm font-semibold text-white">Adicionar item</h3>
+            <p className="mt-0.5 text-xs text-white/55">
+              Use o catálogo ou descreva uma peça personalizada.
+            </p>
+          </div>
+          <div className="mb-3 grid gap-3 md:grid-cols-5">
+            <select
+              value={catalogSelectValue}
+              onChange={(e) => addCatalogProduct(e.target.value)}
+              className={fieldClass}
+              aria-label="Selecionar produto do catálogo"
+            >
+              <option value="">Usar produto do catálogo...</option>
+              {products.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Item personalizado"
+              aria-label="Nome do item"
+              className={fieldClass}
+            />
+            <NumberField
+              min={0}
+              step={0.01}
+              value={price}
+              onChange={setPrice}
+              placeholder="Valor unitário"
+              aria-label="Valor unitário"
+              className={fieldClass}
+            />
+            <NumberField
+              min={1}
+              value={quantity}
+              onChange={setQuantity}
+              placeholder="Quantidade"
+              aria-label="Quantidade"
+              className={fieldClass}
+            />
+            <Button
+              type="button"
+              onClick={addItem}
+              className="min-h-11 rounded-xl px-3 text-xs font-semibold shadow-none"
+            >
+              <Plus className="h-4 w-4" /> Adicionar
+            </Button>
+          </div>
+          <div className="grid gap-3 md:grid-cols-2">
+            <select
+              value={materialId}
+              onChange={(e) => setMaterialId(e.target.value)}
+              aria-label="Filamento utilizado"
+              className={fieldClass}
+            >
+              <option value="">Sem consumo informado</option>
+              {materials.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name} ({Math.max(0, (m.stockGrams ?? 0) - (m.reservedGrams ?? 0))}g livres)
+                </option>
+              ))}
+            </select>
+            <NumberField
+              min={0}
+              value={grams}
+              onChange={setGrams}
+              placeholder="Consumo total deste item (g)"
+              aria-label="Consumo estimado em gramas"
+              className={fieldClass}
+            />
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          {items.map((item) => (
+            <div
+              key={item.id}
+              className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-white/[0.025] p-3 text-xs"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                {item.image && (
+                  <img
+                    src={item.image}
+                    alt={item.name}
+                    className="h-11 w-11 shrink-0 rounded-lg border border-white/10 object-cover"
+                  />
+                )}
+                <div className="min-w-0">
+                  <strong className="block truncate font-semibold text-white">
                     {item.quantity}x {item.name}
                   </strong>
-                  <p className="mt-1 text-white/40">
+                  <p className="mt-0.5 text-white/55">
                     R$ {item.price.toFixed(2)}{" "}
                     {item.materialUsages?.[0]
                       ? `• ${item.materialUsages[0].materialName}: ${item.materialUsages[0].estimatedGrams}g`
                       : ""}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  aria-label={`Remover ${item.name}`}
-                  onClick={() =>
-                    setItems((current) => current.filter((entry) => entry.id !== item.id))
-                  }
-                  className="grid h-8 w-8 place-items-center rounded-lg text-red-300 transition hover:bg-red-500/10"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
               </div>
-            ))}
-            {!items.length && (
-              <p className="rounded-lg border border-dashed border-white/[0.08] py-6 text-center text-xs text-white/35">
-                Nenhum item adicionado.
-              </p>
-            )}
-          </div>
+              <button
+                type="button"
+                aria-label={`Remover ${item.name}`}
+                onClick={() =>
+                  setItems((current) => current.filter((entry) => entry.id !== item.id))
+                }
+                className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-red-300 transition hover:bg-red-500/10"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
+          ))}
+          {!items.length && (
+            <p className="rounded-xl border border-dashed border-white/[0.1] py-6 text-center text-xs text-white/50">
+              Nenhum item adicionado.
+            </p>
+          )}
+        </div>
 
-          <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-2">
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-white/75">
+              Observações ao cliente
+            </label>
             <textarea
+              rows={2}
               value={customerNotes}
               onChange={(e) => setCustomerNotes(e.target.value)}
-              placeholder="Observacoes visiveis ao cliente"
-              className={fieldClass}
-            />
-            <textarea
-              value={internalNotes}
-              onChange={(e) => setInternalNotes(e.target.value)}
-              placeholder="Observacoes internas de producao"
-              className={fieldClass}
+              placeholder="Visíveis na proposta ou pedido"
+              className="admin-input w-full"
             />
           </div>
-          <div className="mt-5 grid gap-3 sm:grid-cols-3">
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-white/75">
+              Observações internas
+            </label>
+            <textarea
+              rows={2}
+              value={internalNotes}
+              onChange={(e) => setInternalNotes(e.target.value)}
+              placeholder="Anotações de produção"
+              className="admin-input w-full"
+            />
+          </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-white/75">
+              Desconto (R$)
+            </label>
             <NumberField
               min={0}
               step={0.01}
               value={discount}
               onChange={setDiscount}
-              placeholder="Desconto"
+              placeholder="0,00"
               className={fieldClass}
             />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-white/75">Frete (R$)</label>
             <NumberField
               min={0}
               step={0.01}
               value={shippingRate}
               onChange={setShippingRate}
-              placeholder="Frete"
+              placeholder="0,00"
               className={fieldClass}
             />
-            <div className="rounded-lg border border-blue-400/15 bg-blue-500/[0.07] px-4 py-3 text-right">
-              <span className="text-[10px] font-semibold uppercase text-white/40">Total</span>
-              <p className="font-semibold tabular-nums text-white">R$ {total.toFixed(2)}</p>
-            </div>
+          </div>
+          <div className="flex flex-col justify-center rounded-xl border border-blue-400/20 bg-blue-500/[0.08] px-4 py-3 text-right">
+            <span className="text-xs font-medium text-blue-200/80">Total</span>
+            <p className="font-mono text-base font-bold tabular-nums text-white">
+              R$ {total.toFixed(2)}
+            </p>
           </div>
         </div>
-        <div className="flex flex-col-reverse justify-end gap-2 border-t border-white/[0.07] bg-black/10 px-5 py-4 sm:flex-row sm:px-6">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onClose}
-            className="h-9 rounded-lg border-white/10 px-4 text-[11px]"
-          >
-            Cancelar
-          </Button>
-          <Button
-            disabled={saving || !items.length}
-            className="h-9 rounded-lg px-4 text-[11px] shadow-none"
-          >
-            {saving ? "Salvando..." : mode === "order" ? "Criar pedido" : "Criar orcamento"}
-          </Button>
-        </div>
       </form>
-    </div>
+    </AdminModal>
   );
 }

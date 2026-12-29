@@ -114,42 +114,40 @@ const AdminMaterialsPanel: FC<AdminMaterialsPanelProps> = memo(function AdminMat
                   </div>
                   <button
                     onClick={() => onEditMaterial(material)}
-                    className="grid h-8 w-8 place-items-center rounded-lg text-white/30 transition hover:bg-white/[0.08] hover:text-white"
+                    className="grid h-10 w-10 place-items-center rounded-xl text-white/45 transition hover:bg-white/[0.08] hover:text-white"
                     aria-label={`Editar ${material.name}`}
                   >
-                    <Pencil className="h-3.5 w-3.5" />
+                    <Pencil className="h-4 w-4" />
                   </button>
                   <button
                     onClick={() => onDeleteMaterial(material.id)}
-                    className="grid h-8 w-8 place-items-center rounded-lg text-white/30 transition hover:bg-red-500/10 hover:text-red-300"
+                    className="grid h-10 w-10 place-items-center rounded-xl text-white/45 transition hover:bg-red-500/15 hover:text-red-300"
                     aria-label={`Excluir ${material.name}`}
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="h-4 w-4" />
                   </button>
                 </div>
                 <div className="space-y-4 p-4">
                   <button
                     onClick={() => onEditMaterial(material)}
                     className={cn(
-                      "flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left transition",
+                      "flex min-h-10 w-full items-center justify-between rounded-lg border px-3 py-2 text-left transition",
                       pricePerKg > 0
                         ? "border-white/[0.08] bg-white/[0.025] hover:bg-white/[0.06]"
                         : "border-red-400/25 bg-red-400/[0.07] hover:bg-red-400/[0.12]",
                     )}
                   >
-                    <span className="text-[10px] text-white/38">Custo do filamento</span>
+                    <span className="text-xs text-white/55">Custo do filamento</span>
                     {pricePerKg > 0 ? (
                       <strong className="text-xs font-semibold tabular-nums text-white">
                         {pricePerKg.toLocaleString("pt-BR", {
                           style: "currency",
                           currency: "BRL",
                         })}
-                        <span className="font-normal text-white/38">/kg</span>
+                        <span className="font-normal text-white/50">/kg</span>
                       </strong>
                     ) : (
-                      <strong className="text-[11px] font-semibold text-red-300">
-                        Definir custo
-                      </strong>
+                      <strong className="text-xs font-semibold text-red-300">Definir custo</strong>
                     )}
                   </button>
                   <div className="grid grid-cols-3 gap-2">
@@ -162,7 +160,7 @@ const AdminMaterialsPanel: FC<AdminMaterialsPanelProps> = memo(function AdminMat
                     />
                   </div>
                   <div>
-                    <div className="mb-1.5 flex justify-between text-[10px] text-white/38">
+                    <div className="mb-1.5 flex justify-between text-xs text-white/50">
                       <span>Disponibilidade</span>
                       <span>{Math.round(coverage)}%</span>
                     </div>
@@ -179,17 +177,17 @@ const AdminMaterialsPanel: FC<AdminMaterialsPanelProps> = memo(function AdminMat
                   <div className="flex gap-2">
                     <button
                       onClick={() => onAdjustStock(material)}
-                      className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.025] text-[11px] font-semibold text-white/65 transition hover:bg-white/[0.06] hover:text-white"
+                      className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.025] text-xs font-semibold text-white/75 transition hover:bg-white/[0.06] hover:text-white"
                     >
                       <ArrowDownUp className="h-3.5 w-3.5" /> Movimentar
                     </button>
                     <button
                       onClick={() => onToggleStock(material.id, !!material.inStock)}
                       className={cn(
-                        "h-9 rounded-lg border px-3 text-[11px] font-semibold transition",
+                        "min-h-10 rounded-xl border px-3 text-xs font-semibold transition",
                         material.inStock
-                          ? "border-emerald-400/20 bg-emerald-400/8 text-emerald-300 hover:bg-emerald-400/12"
-                          : "border-white/10 bg-white/[0.025] text-white/45 hover:text-white",
+                          ? "border-emerald-400/25 bg-emerald-400/10 text-emerald-300 hover:bg-emerald-400/15"
+                          : "border-white/10 bg-white/[0.025] text-white/55 hover:text-white",
                       )}
                     >
                       {material.inStock ? "Ativo" : "Inativo"}

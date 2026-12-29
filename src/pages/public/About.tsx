@@ -124,7 +124,7 @@ export default function About() {
           <button
             type="button"
             onClick={() => setLocationOpen(true)}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-surface-card px-4 py-1.5 text-xs font-semibold text-secondary transition-colors hover:border-primary/40 hover:text-primary"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-surface-card px-4 py-1.5 text-xs font-semibold text-secondary transition-colors hover:border-primary/40 hover:text-primary"
           >
             <MapPin className="h-3.5 w-3.5 text-primary" />
             Santa Maria do Pará — PA · Ver localização
@@ -248,7 +248,7 @@ export default function About() {
             <button
               type="button"
               onClick={() => setLocationOpen(true)}
-              className="inline-flex min-h-10 items-center gap-2 rounded-full border border-border bg-surface-elevated px-4 py-1.5 text-xs font-semibold text-foreground transition-colors hover:border-primary/40 hover:text-primary"
+              className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-surface-elevated px-4 py-1.5 text-xs font-semibold text-foreground transition-colors hover:border-primary/40 hover:text-primary"
             >
               <MapPin className="h-4 w-4 text-primary" />
               Santa Maria do Pará — PA · Localização detalhada em breve
@@ -263,7 +263,7 @@ export default function About() {
             <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <Link
                 to="/catalogo"
-                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-primary-dark"
+                className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-primary-dark sm:w-auto"
               >
                 Explorar catálogo <ArrowRight className="h-4 w-4" />
               </Link>

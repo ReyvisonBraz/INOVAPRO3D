@@ -260,7 +260,11 @@ const AdminQuotesPanel = memo(function AdminQuotesPanel({
         <AdminMetric label="Propostas em aberto" value={formatBRL(openAmount)} />
       </div>
 
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Funil de orçamentos">
+      <div
+        className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap"
+        role="tablist"
+        aria-label="Funil de orçamentos"
+      >
         {PIPELINE_TABS.map((tab) => {
           const active = pipelineTab === tab.id;
           return (
@@ -273,7 +277,7 @@ const AdminQuotesPanel = memo(function AdminQuotesPanel({
                 setPipelineTab(tab.id);
                 setSelectedIds(new Set());
               }}
-              className={`inline-flex min-h-10 items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition ${
+              className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition ${
                 active
                   ? "border-blue-400/40 bg-blue-500/15 text-white"
                   : "border-white/10 bg-white/[0.03] text-white/65 hover:border-white/20 hover:text-white"
@@ -304,7 +308,7 @@ const AdminQuotesPanel = memo(function AdminQuotesPanel({
               onPrintClientBatch(selectedQuotes);
               setSelectedIds(new Set());
             }}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-white/[0.07] px-3 text-[11px] font-semibold text-white transition hover:bg-white/[0.13]"
+            className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-white/[0.07] px-3 text-xs font-semibold text-white transition hover:bg-white/[0.13]"
           >
             <FileText className="h-3.5 w-3.5" /> Propostas PDF
           </button>
@@ -314,28 +318,127 @@ const AdminQuotesPanel = memo(function AdminQuotesPanel({
               onPrintProductionBatch(selectedQuotes);
               setSelectedIds(new Set());
             }}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-orange-500/15 px-3 text-[11px] font-semibold text-orange-200 transition hover:bg-orange-500 hover:text-white"
+            className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-orange-500/15 px-3 text-xs font-semibold text-orange-200 transition hover:bg-orange-500 hover:text-white"
           >
             <Factory className="h-3.5 w-3.5" /> Fichas de produção
           </button>
           <button
             type="button"
             onClick={() => onDeleteQuotes(selectedQuotes)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-red-500/15 px-3 text-[11px] font-semibold text-red-200 transition hover:bg-red-500 hover:text-white"
+            className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-red-500/15 px-3 text-xs font-semibold text-red-200 transition hover:bg-red-500 hover:text-white"
           >
             <Trash2 className="h-3.5 w-3.5" /> Mover para lixeira
           </button>
           <button
             type="button"
             onClick={() => setSelectedIds(new Set())}
-            className="h-9 rounded-lg px-2 text-[11px] text-white/60 hover:text-white"
+            className="h-10 rounded-lg px-2 text-xs text-white/60 hover:text-white"
           >
             Limpar
           </button>
         </div>
       )}
 
-      <div className="admin-table-wrap overflow-x-auto no-scrollbar">
+      {/* Mobile quote cards */}
+      <div className="space-y-3 md:hidden">
+        {visibleQuotes.map((q) => {
+          const price = q.total || q.estimatedPrice || 0;
+          const phoneClean = (q.phone || "").replace(/\D/g, "");
+          const validity = getValidityMeta(q);
+          const isConverted = q.status === "CONVERTED_TO_ORDER" || Boolean(q.convertedOrderId);
+          const isClosed = CLOSED_STATUSES.has(q.status || "");
+          const canApprove = !isConverted && !isClosed;
+          return (
+            <article
+              key={q.id}
+              className="space-y-3 rounded-2xl border border-white/[0.08] bg-[#0e121a] p-4"
+            >
+              <div className="flex items-start gap-3">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-white/[0.03]">
+                  {q.imageUrl ? (
+                    <img src={q.imageUrl} alt="" className="h-full w-full object-cover" />
+                  ) : (
+                    <ImageIcon className="h-4 w-4 text-white/30" />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-white">{q.fileName}</p>
+                  <p className="truncate text-xs text-white/60">
+                    {q.userName || "Cliente"} · {formatDate(q.createdAt)}
+                  </p>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    <StatusBadge status={q.status} />
+                    {validity && (
+                      <span
+                        className={`text-xs font-medium ${
+                          validity.expired ? "text-red-300" : "text-white/55"
+                        }`}
+                      >
+                        {validity.label}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <p className="shrink-0 font-mono text-sm font-bold text-white">
+                  {formatBRL(price)}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => onSelectQuote(q)}
+                  className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-blue-500/15 px-3 text-xs font-semibold text-blue-200 transition hover:bg-blue-600 hover:text-white"
+                >
+                  <PencilLine className="h-3.5 w-3.5" /> Editar
+                </button>
+                {canApprove && (
+                  <button
+                    type="button"
+                    onClick={() => onApproveQuote(q)}
+                    disabled={isApprovingQuote}
+                    className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500/15 px-3 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-600 hover:text-white disabled:opacity-40"
+                  >
+                    <CheckCircle className="h-3.5 w-3.5" /> Aprovar
+                  </button>
+                )}
+                {onWhatsApp && phoneClean && (
+                  <button
+                    type="button"
+                    onClick={() => onWhatsApp(q)}
+                    aria-label="Enviar orçamento por WhatsApp"
+                    className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#25D366]/15 text-[#25D366] transition hover:bg-[#25D366] hover:text-black"
+                  >
+                    <Smartphone className="h-4 w-4" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onPrintClient(q)}
+                  aria-label="Imprimir proposta PDF"
+                  className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/[0.06] text-white/75 transition hover:bg-white/[0.12] hover:text-white"
+                >
+                  <FileText className="h-4 w-4" />
+                </button>
+              </div>
+            </article>
+          );
+        })}
+        {visibleQuotes.length === 0 && (
+          <div className="admin-panel">
+            <AdminEmptyState
+              title="Nenhum orçamento nesta etapa"
+              description={
+                pipelineTab === "ALL"
+                  ? "Novas solicitações e propostas manuais aparecerão aqui."
+                  : "Alterne a aba do funil ou crie um novo orçamento."
+              }
+            />
+          </div>
+        )}
+      </div>
+
+      <div className="admin-table-wrap hidden overflow-x-auto no-scrollbar md:block">
         <table className="admin-table min-w-[920px]">
           <thead>
             <tr>

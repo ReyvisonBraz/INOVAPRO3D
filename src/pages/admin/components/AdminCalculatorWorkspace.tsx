@@ -109,7 +109,7 @@ export function AdminCalculatorWorkspace({ onQuoteSaved }: AdminCalculatorWorksp
           <div
             className={
               open
-                ? "fixed inset-0 z-[9999] h-[100dvh] w-screen overflow-hidden bg-[#07080d]"
+                ? "admin-workspace maker-screen dark fixed inset-0 z-[9999] h-[100dvh] w-screen overflow-hidden bg-[#07080d]"
                 : "hidden"
             }
             role="dialog"
@@ -216,7 +216,7 @@ export function AdminCalculatorWorkspace({ onQuoteSaved }: AdminCalculatorWorksp
                   </div>
                 </div>
               )}
-              {confirmReplace && pendingRequest?.quote && (
+              {confirmReplace && (pendingRequest?.quote || pendingRequest?.template) && (
                 <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md">
                   <div className="w-full max-w-md rounded-2xl border border-amber-300/20 bg-[#11151f] p-6 shadow-2xl">
                     <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-300/10">
@@ -227,8 +227,8 @@ export function AdminCalculatorWorkspace({ onQuoteSaved }: AdminCalculatorWorksp
                     </h3>
                     <p className="mt-2 text-sm leading-relaxed text-white/60">
                       Existe um rascunho protegido de “{draftSummary?.projectName}”. Abrir “
-                      {pendingRequest.quote.fileName}” substituirá esse rascunho local. Orçamentos
-                      já salvos não serão apagados.
+                      {pendingRequest.quote?.fileName || pendingRequest.template?.name}” substituirá
+                      esse rascunho local. Orçamentos já salvos não serão apagados.
                     </p>
                     <div className="mt-5 grid gap-2 sm:grid-cols-2">
                       <button
@@ -246,7 +246,7 @@ export function AdminCalculatorWorkspace({ onQuoteSaved }: AdminCalculatorWorksp
                         onClick={() => applyOpenRequest(pendingRequest)}
                         className="min-h-11 rounded-xl bg-amber-500 px-4 text-sm font-black text-black hover:bg-amber-400"
                       >
-                        Abrir orçamento
+                        {pendingRequest.template ? "Abrir modelo" : "Abrir orçamento"}
                       </button>
                     </div>
                   </div>

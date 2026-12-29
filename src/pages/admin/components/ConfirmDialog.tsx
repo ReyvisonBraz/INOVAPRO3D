@@ -1,5 +1,6 @@
 import { AlertCircle, CheckCircle2 } from "lucide-react";
 import { cn } from "../../../lib/utils";
+import { AdminModal } from "./AdminModal";
 
 export interface ConfirmDialogState {
   isOpen: boolean;
@@ -20,35 +21,19 @@ export function ConfirmDialog({ state, onCancel }: ConfirmDialogProps) {
   if (!state?.isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[250] flex items-center justify-center p-6 bg-black/85 backdrop-blur-md">
-      <div className="bg-[#0a0a0f] border border-white/10 rounded-[32px] p-8 max-w-sm w-full text-center space-y-6 shadow-2xl relative">
-        <div
-          className={cn(
-            "w-16 h-16 rounded-full flex items-center justify-center mx-auto border transition-all",
-            state.isDanger
-              ? "bg-red-500/10 text-red-500 border-red-500/20"
-              : "bg-green-500/10 text-green-500 border-green-500/20",
-          )}
-        >
-          {state.isDanger ? (
-            <AlertCircle className="w-8 h-8 animate-pulse" />
-          ) : (
-            <CheckCircle2 className="w-8 h-8 animate-pulse" />
-          )}
-        </div>
-
-        <div className="space-y-2">
-          <h3 className="text-lg font-black text-white italic uppercase tracking-wider">
-            {state.title}
-          </h3>
-          <p className="text-xs text-white/50 leading-relaxed font-bold">{state.description}</p>
-        </div>
-
-        <div className="flex gap-3 pt-2">
+    <AdminModal
+      onClose={onCancel}
+      size="sm"
+      zIndexClass="z-[250]"
+      title={state.title}
+      eyebrow={state.isDanger ? "Atenção" : "Confirmação"}
+      closeLabel="Cancelar e fechar"
+      footer={
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button
             type="button"
             onClick={onCancel}
-            className="flex-1 py-3 bg-white/5 hover:bg-white/10 rounded-xl text-[10px] font-black uppercase tracking-wider text-white/60 hover:text-white transition-all border border-white/5 active:scale-95"
+            className="min-h-11 rounded-xl border border-white/12 bg-white/[0.04] px-4 text-xs font-semibold text-white/80 transition hover:bg-white/[0.09] hover:text-white sm:min-w-28"
           >
             {state.cancelText || "Cancelar"}
           </button>
@@ -56,14 +41,34 @@ export function ConfirmDialog({ state, onCancel }: ConfirmDialogProps) {
             type="button"
             onClick={state.onConfirm}
             className={cn(
-              "flex-1 py-3 rounded-xl text-[10px] font-black uppercase tracking-wider text-white transition-all active:scale-95",
-              state.isDanger ? "bg-red-500 hover:bg-red-600" : "bg-green-500 hover:bg-green-600",
+              "min-h-11 rounded-xl px-5 text-xs font-semibold text-white transition active:scale-[0.98] sm:min-w-32",
+              state.isDanger
+                ? "bg-red-600 hover:bg-red-500"
+                : "bg-emerald-600 hover:bg-emerald-500",
             )}
           >
             {state.confirmText || "Confirmar"}
           </button>
         </div>
+      }
+    >
+      <div className="flex items-start gap-4">
+        <div
+          className={cn(
+            "flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border",
+            state.isDanger
+              ? "border-red-500/25 bg-red-500/12 text-red-400"
+              : "border-emerald-500/25 bg-emerald-500/12 text-emerald-400",
+          )}
+        >
+          {state.isDanger ? (
+            <AlertCircle className="h-6 w-6" />
+          ) : (
+            <CheckCircle2 className="h-6 w-6" />
+          )}
+        </div>
+        <p className="text-sm leading-relaxed text-white/75">{state.description}</p>
       </div>
-    </div>
+    </AdminModal>
   );
 }

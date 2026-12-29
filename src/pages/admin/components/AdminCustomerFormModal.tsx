@@ -1,8 +1,7 @@
 import type { Dispatch, FormEventHandler, SetStateAction } from "react";
-import { Plus } from "lucide-react";
-import { motion } from "framer-motion";
 import { Button } from "../../../components/ui/Button";
 import type { CustomerDraft } from "../../../services/customers";
+import { AdminModal } from "./AdminModal";
 
 interface AdminCustomerFormModalProps {
   isEditing: boolean;
@@ -22,70 +21,78 @@ export function AdminCustomerFormModal({
   onClose,
 }: AdminCustomerFormModalProps) {
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 bg-black/95 backdrop-blur-3xl overflow-y-auto">
-      <motion.div
-        initial={{ opacity: 0, scale: 0.97 }}
-        animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.97 }}
-        className="bg-surface border border-white/10 rounded-2xl p-6 sm:p-8 max-w-2xl w-full relative my-auto max-h-[92vh] overflow-y-auto"
-      >
-        <button
-          aria-label="Fechar editor de cliente"
-          onClick={onClose}
-          className="absolute top-8 right-8 text-dim hover:text-white"
-        >
-          <Plus className="w-8 h-8 rotate-45" />
-        </button>
-        <h2 className="text-3xl font-black italic tracking-tighter mb-8 leading-none">
-          {isEditing ? "Editar Cliente" : "Novo Cliente"}
-          <br />
-          <span className="text-primary text-sm uppercase tracking-widest mt-2 block">
-            {isEditing ? "Refinar Cadastro" : "Cadastro Manual (CRM)"}
-          </span>
-        </h2>
-        <form onSubmit={onSubmit} className="space-y-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <label className="text-[10px] font-black uppercase text-dim italic">
-                Nome Completo
-              </label>
-              <input
-                required
-                value={customer.name}
-                onChange={(event) => setCustomer({ ...customer, name: event.target.value })}
-                className="w-full bg-white/5 border border-white/10 rounded-2xl p-4 text-sm font-bold outline-none focus:border-primary/50 transition-all"
-              />
-            </div>
-            <div className="space-y-2">
-              <label className="text-[10px] font-black uppercase text-dim italic">
-                Telefone / WhatsApp
-              </label>
-              <input
-                value={customer.phone}
-                onChange={(event) => setCustomer({ ...customer, phone: event.target.value })}
-                placeholder="(00) 00000-0000"
-                className="w-full bg-white/5 border border-white/10 rounded-2xl p-4 text-sm font-bold outline-none focus:border-primary/50 transition-all"
-              />
-            </div>
-          </div>
-          <div className="space-y-2">
-            <label className="text-[10px] font-black uppercase text-dim italic">
-              Email de Contato
-            </label>
+    <AdminModal
+      onClose={onClose}
+      size="lg"
+      zIndexClass="z-[140]"
+      eyebrow={isEditing ? "Refinar cadastro" : "Cadastro manual (CRM)"}
+      title={isEditing ? "Editar cliente" : "Novo cliente"}
+      closeLabel="Fechar editor de cliente"
+      footer={
+        <div className="flex flex-col-reverse justify-end gap-2 sm:flex-row">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onClose}
+            className="min-h-11 rounded-xl border-white/12 px-4 text-xs"
+          >
+            Cancelar
+          </Button>
+          <Button
+            type="submit"
+            form="customer-form"
+            disabled={isSubmitting}
+            className="min-h-11 rounded-xl px-6 text-xs font-semibold"
+          >
+            {isSubmitting ? "Salvando..." : isEditing ? "Salvar alterações" : "Cadastrar cliente"}
+          </Button>
+        </div>
+      }
+    >
+      <form id="customer-form" onSubmit={onSubmit} className="space-y-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-white/80">Nome completo</label>
             <input
-              type="email"
-              value={customer.email}
-              onChange={(event) => setCustomer({ ...customer, email: event.target.value })}
-              className="w-full bg-white/5 border border-white/10 rounded-2xl p-4 text-sm font-bold outline-none focus:border-primary/50 transition-all"
+              required
+              value={customer.name}
+              onChange={(event) => setCustomer({ ...customer, name: event.target.value })}
+              className="admin-input min-h-11 w-full"
             />
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-white/80">Telefone / WhatsApp</label>
+            <input
+              value={customer.phone}
+              onChange={(event) => setCustomer({ ...customer, phone: event.target.value })}
+              placeholder="(00) 00000-0000"
+              className="admin-input min-h-11 w-full"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="block text-xs font-semibold text-white/80">Email de contato</label>
+          <input
+            type="email"
+            value={customer.email}
+            onChange={(event) => setCustomer({ ...customer, email: event.target.value })}
+            className="admin-input min-h-11 w-full"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-white/75">Tel. alternativo</label>
             <input
               value={customer.secondaryPhone}
               onChange={(event) => setCustomer({ ...customer, secondaryPhone: event.target.value })}
-              placeholder="Telefone alternativo"
-              className="bg-white/5 border border-white/10 rounded-2xl p-4 text-sm"
+              placeholder="(00) 00000-0000"
+              className="admin-input min-h-11 w-full"
             />
+          </div>
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-white/75">Contato preferido</label>
             <select
               value={customer.preferredContact}
               onChange={(event) =>
@@ -94,21 +101,27 @@ export function AdminCustomerFormModal({
                   preferredContact: event.target.value as "WHATSAPP" | "PHONE" | "EMAIL",
                 })
               }
-              className="bg-black border border-white/10 rounded-2xl p-4 text-sm"
+              className="admin-input min-h-11 w-full"
             >
-              <option value="WHATSAPP">Prefere WhatsApp</option>
-              <option value="PHONE">Prefere telefone</option>
-              <option value="EMAIL">Prefere email</option>
+              <option value="WHATSAPP">WhatsApp</option>
+              <option value="PHONE">Telefone</option>
+              <option value="EMAIL">Email</option>
             </select>
+          </div>
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-white/75">Aniversário</label>
             <input
               type="date"
               value={customer.birthday}
               onChange={(event) => setCustomer({ ...customer, birthday: event.target.value })}
-              className="bg-white/5 border border-white/10 rounded-2xl p-4 text-sm"
-              title="Nascimento / aniversário"
+              className="admin-input min-h-11 w-full"
             />
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-white/75">Tipo de pessoa</label>
             <select
               value={customer.customerType}
               onChange={(event) =>
@@ -117,31 +130,44 @@ export function AdminCustomerFormModal({
                   customerType: event.target.value as "PERSON" | "COMPANY",
                 })
               }
-              className="bg-black border border-white/10 rounded-2xl p-4 text-sm"
+              className="admin-input min-h-11 w-full"
             >
-              <option value="PERSON">Pessoa fisica</option>
+              <option value="PERSON">Pessoa física</option>
               <option value="COMPANY">Empresa</option>
             </select>
+          </div>
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-white/75">CPF / CNPJ</label>
             <input
               value={customer.document}
               onChange={(event) => setCustomer({ ...customer, document: event.target.value })}
-              placeholder="CPF / CNPJ"
-              className="bg-white/5 border border-white/10 rounded-2xl p-4 text-sm"
+              placeholder="Documento"
+              className="admin-input min-h-11 w-full"
             />
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-white/75">CEP</label>
             <input
               value={customer.zipCode}
               onChange={(event) => setCustomer({ ...customer, zipCode: event.target.value })}
-              placeholder="CEP"
-              className="bg-white/5 border border-white/10 rounded-2xl p-4 text-sm"
+              placeholder="00000-000"
+              className="admin-input min-h-11 w-full"
             />
+          </div>
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-white/75">Cidade</label>
             <input
               value={customer.city}
               onChange={(event) => setCustomer({ ...customer, city: event.target.value })}
               placeholder="Cidade"
-              className="bg-white/5 border border-white/10 rounded-2xl p-4 text-sm"
+              className="admin-input min-h-11 w-full"
             />
+          </div>
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-white/75">UF</label>
             <input
               value={customer.state}
               onChange={(event) =>
@@ -150,70 +176,87 @@ export function AdminCustomerFormModal({
                   state: event.target.value.toUpperCase().slice(0, 2),
                 })
               }
-              placeholder="UF"
-              className="bg-white/5 border border-white/10 rounded-2xl p-4 text-sm"
+              placeholder="PA"
+              className="admin-input min-h-11 w-full"
             />
           </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="block text-xs font-semibold text-white/75">Endereço completo</label>
           <input
             value={customer.address}
             onChange={(event) => setCustomer({ ...customer, address: event.target.value })}
-            placeholder="Endereco completo"
-            className="w-full bg-white/5 border border-white/10 rounded-2xl p-4 text-sm"
+            placeholder="Rua, número, bairro, complemento"
+            className="admin-input min-h-11 w-full"
           />
-          <div className="grid grid-cols-2 gap-4">
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-white/75">Origem</label>
             <input
               value={customer.source}
               onChange={(event) => setCustomer({ ...customer, source: event.target.value })}
-              placeholder="Origem do cliente"
-              className="bg-white/5 border border-white/10 rounded-2xl p-4 text-sm"
+              placeholder="Instagram, indicação..."
+              className="admin-input min-h-11 w-full"
             />
+          </div>
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-white/75">WhatsApp</label>
             <input
               value={customer.whatsapp}
               onChange={(event) => setCustomer({ ...customer, whatsapp: event.target.value })}
-              placeholder="WhatsApp"
-              className="bg-white/5 border border-white/10 rounded-2xl p-4 text-sm"
+              placeholder="(00) 00000-0000"
+              className="admin-input min-h-11 w-full"
             />
           </div>
-          <div className="space-y-2">
-            <label className="text-[10px] font-black uppercase text-dim italic">
-              Segmentação (Tags separadas por vírgula)
-            </label>
-            <input
-              value={customer.tags.join(", ")}
-              onChange={(event) =>
-                setCustomer({
-                  ...customer,
-                  tags: event.target.value
-                    .split(",")
-                    .map((tag) => tag.trim())
-                    .filter((tag) => tag !== ""),
-                })
-              }
-              placeholder="Ex: VIP, B2B, Atacado"
-              className="w-full bg-white/5 border border-white/10 rounded-2xl p-4 text-sm font-bold outline-none focus:border-primary/50 transition-all"
-            />
-          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="block text-xs font-semibold text-white/80">
+            Tags (separadas por vírgula)
+          </label>
+          <input
+            value={customer.tags.join(", ")}
+            onChange={(event) =>
+              setCustomer({
+                ...customer,
+                tags: event.target.value
+                  .split(",")
+                  .map((tag) => tag.trim())
+                  .filter((tag) => tag !== ""),
+              })
+            }
+            placeholder="Ex: VIP, B2B, Atacado"
+            className="admin-input min-h-11 w-full"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="block text-xs font-semibold text-white/75">Observações gerais</label>
           <textarea
+            rows={2}
             value={customer.notes}
             onChange={(event) => setCustomer({ ...customer, notes: event.target.value })}
-            placeholder="Observacoes gerais"
-            className="w-full bg-white/5 border border-white/10 rounded-2xl p-4 text-sm min-h-20"
+            placeholder="Anotações visíveis no atendimento"
+            className="admin-input w-full"
           />
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="block text-xs font-semibold text-amber-200/90">
+            Observações internas
+          </label>
           <textarea
+            rows={2}
             value={customer.internalNotes}
             onChange={(event) => setCustomer({ ...customer, internalNotes: event.target.value })}
-            placeholder="Observacoes internas (nao exibidas ao cliente)"
-            className="w-full bg-amber-500/5 border border-amber-500/20 rounded-2xl p-4 text-sm min-h-20"
+            placeholder="Não exibidas ao cliente"
+            className="admin-input w-full border-amber-500/25 bg-amber-500/[0.06]"
           />
-          <Button
-            type="submit"
-            disabled={isSubmitting}
-            className="w-full h-16 rounded-[24px] uppercase font-black text-xs italic tracking-widest bg-primary shadow-xl shadow-primary/20"
-          >
-            {isSubmitting ? "Salvando..." : isEditing ? "Salvar alterações" : "Cadastrar cliente"}
-          </Button>
-        </form>
-      </motion.div>
-    </div>
+        </div>
+      </form>
+    </AdminModal>
   );
 }

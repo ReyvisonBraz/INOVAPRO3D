@@ -1,13 +1,11 @@
 import React, { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowRight,
   Atom,
   Box,
   CheckCircle2,
   ChevronDown,
-  ChevronUp,
   Clock,
   FileText,
   HelpCircle,
@@ -127,26 +125,24 @@ function FAQItem({ q, a }: { q: string; a: string }) {
         className="flex min-h-12 w-full items-center justify-between gap-4 p-4 text-left sm:p-5"
       >
         <span className="pr-2 text-sm font-semibold leading-snug text-foreground">{q}</span>
-        <span className="shrink-0 text-dim">
-          {open ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
+        <span
+          className={`shrink-0 text-dim transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+        >
+          <ChevronDown className="h-5 w-5" />
         </span>
       </button>
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div
-            key="a"
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.2, ease: "easeOut" }}
-            className="overflow-hidden"
-          >
-            <p className="border-t border-border px-4 pb-5 pt-3 text-sm leading-relaxed text-secondary sm:px-5">
-              {a}
-            </p>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <div
+        className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
+          open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+        }`}
+        aria-hidden={!open}
+      >
+        <div className="overflow-hidden">
+          <p className="border-t border-border px-4 pb-5 pt-3 text-sm leading-relaxed text-secondary sm:px-5">
+            {a}
+          </p>
+        </div>
+      </div>
     </div>
   );
 }
@@ -267,11 +263,28 @@ export default function Knowledge() {
               </div>
             ))}
           </div>
+          <div className="no-scrollbar -mx-4 mt-6 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
+            {[
+              { href: "#como-funciona", label: "Como funciona" },
+              { href: "#materiais", label: "Materiais" },
+              { href: "#faq", label: "FAQ" },
+              { href: "#privacidade", label: "Privacidade" },
+              { href: "#termos", label: "Termos" },
+            ].map((anchor) => (
+              <a
+                key={anchor.href}
+                href={anchor.href}
+                className="inline-flex min-h-11 shrink-0 items-center rounded-full border border-border-strong bg-surface-elevated px-4 text-xs font-semibold text-foreground transition-colors hover:border-primary hover:text-primary"
+              >
+                {anchor.label}
+              </a>
+            ))}
+          </div>
         </div>
       </section>
 
       {/* O QUE É + FOTO REAL */}
-      <section className="container-section pb-16">
+      <section id="como-funciona" className="container-section scroll-mt-24 pb-16">
         <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-2 lg:gap-12">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-primary">
@@ -348,7 +361,7 @@ export default function Knowledge() {
       </section>
 
       {/* MATERIAIS */}
-      <section className="container-section pb-16">
+      <section id="materiais" className="container-section scroll-mt-24 pb-16">
         <div className="mb-8">
           <p className="text-xs font-semibold uppercase tracking-wider text-primary">
             Opções disponíveis
@@ -457,7 +470,7 @@ export default function Knowledge() {
             </div>
             <Link
               to="/catalogo"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:text-primary-dark"
+              className="inline-flex min-h-11 items-center gap-1 px-1 text-xs font-semibold text-primary hover:text-primary-dark"
             >
               Ver todos <ArrowRight className="h-4 w-4" />
             </Link>
@@ -546,14 +559,14 @@ export default function Knowledge() {
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Pesquisar dúvida..."
               aria-label="Pesquisar pergunta frequente"
-              className="min-h-12 w-full rounded-xl border border-border-strong bg-surface-card pl-10 pr-10 text-sm text-foreground outline-none transition-colors placeholder:text-subtle focus:border-primary"
+              className="min-h-12 w-full rounded-xl border border-border-strong bg-surface-card pl-10 pr-11 text-sm text-foreground outline-none transition-colors placeholder:text-subtle focus:border-primary"
             />
             {search && (
               <button
                 type="button"
                 aria-label="Limpar busca"
                 onClick={() => setSearch("")}
-                className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-dim hover:bg-surface-elevated hover:text-foreground"
+                className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-dim hover:bg-surface-elevated hover:text-foreground"
               >
                 <X className="h-4 w-4" />
               </button>

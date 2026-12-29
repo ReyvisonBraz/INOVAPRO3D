@@ -26,6 +26,7 @@ import {
   readProductInternal,
   splitProductPayload,
 } from "../../../services/products";
+import { normalizeBrazilWhatsApp } from "../../../lib/adminLogic";
 import type { Product } from "../../../types/domain";
 
 interface Deps {
@@ -50,13 +51,6 @@ function isOrderFinanciallyLocked(data: Record<string, unknown>): boolean {
     data.status === "PAID" ||
     data.fulfillmentHold === true
   );
-}
-
-function normalizeBrazilWhatsApp(rawPhone: string): string {
-  const digits = (rawPhone || "").replace(/\D/g, "");
-  if (digits.length >= 12 && digits.length <= 13 && digits.startsWith("55")) return digits;
-  if (digits.length >= 10 && digits.length <= 11) return `55${digits}`;
-  return "";
 }
 
 function recordLabel(type: string, id: string, data: DocumentData): string {
@@ -386,14 +380,36 @@ export function useAdminActions({
     [setTrashItems],
   );
 
-  const handleUpdateTracking = useCallback(async (id: string, trackingCode: string) => {
-    try {
-      await updateDoc(doc(db, "orders", id), { trackingCode, updatedAt: serverTimestamp() });
-      toast.success("Código de rastreio atualizado!");
-    } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, "orders");
-    }
-  }, []);
+  const handleUpdateTracking = useCallback(
+    async (id: string, trackingCode: string) => {
+      const normalized = trackingCode.trim().toUpperCase();
+      const current =
+        selectedOrder?.id === id ? selectedOrder : orders.find((order) => order.id === id);
+      if ((current?.trackingCode ?? "").trim().toUpperCase() === normalized) {
+        return;
+      }
+      try {
+        await updateDoc(doc(db, "orders", id), {
+          trackingCode: normalized ? normalized : deleteField(),
+          updatedAt: serverTimestamp(),
+        });
+        setOrders((prev) =>
+          prev.map((order) =>
+            order.id === id ? { ...order, trackingCode: normalized || undefined } : order,
+          ),
+        );
+        setSelectedOrder((prev) =>
+          prev && prev.id === id ? { ...prev, trackingCode: normalized || undefined } : prev,
+        );
+        toast.success(
+          normalized ? "Código de rastreio atualizado!" : "Código de rastreio removido.",
+        );
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, "orders");
+      }
+    },
+    [orders, selectedOrder, setOrders, setSelectedOrder],
+  );
 
   const recordOrderPayment = useCallback(
     async (

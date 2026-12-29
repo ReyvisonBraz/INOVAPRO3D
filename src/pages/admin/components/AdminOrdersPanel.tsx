@@ -379,212 +379,299 @@ const AdminOrdersPanel: FC<AdminOrdersPanelProps> = memo(
 
         {/* ── TABLE VIEW ── */}
         {viewMode === "table" && filteredOrders.length > 0 && (
-          <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0e121a]">
-            <div className="overflow-x-auto no-scrollbar">
-              <table className="w-full min-w-[920px] text-left">
-                <thead>
-                  <tr className="border-b border-white/[0.07] text-xs font-semibold text-white/50">
-                    <th className="w-10 p-4">
-                      <button
-                        type="button"
-                        onClick={toggleSelectAll}
-                        aria-label="Selecionar todos os pedidos"
-                        className="text-white/50 hover:text-white"
-                      >
-                        {selectedIds.size === filteredOrders.length && filteredOrders.length > 0 ? (
-                          <CheckSquare className="h-4 w-4 text-primary" />
-                        ) : (
-                          <Square className="h-4 w-4" />
+          <>
+            {/* Mobile cards */}
+            <div className="space-y-3 md:hidden">
+              {filteredOrders.map((o) => {
+                const payment = derivePaymentSummary(o);
+                const firstItem = o.items?.[0];
+                const itemTitle = primaryItemName(o);
+                const extraCount = Math.max(0, (o.items?.length ?? 0) - 1);
+                return (
+                  <article
+                    key={o.id}
+                    className={cn(
+                      "rounded-2xl border border-white/[0.08] bg-[#0e121a] p-4 space-y-3",
+                      o.status === "CANCELED" && "opacity-60",
+                    )}
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="relative shrink-0">
+                        <OrderItemThumb
+                          src={firstItem?.image}
+                          name={itemTitle}
+                          decorative
+                          className="h-12 w-12 rounded-xl border border-white/10"
+                        />
+                        {extraCount > 0 && (
+                          <span className="absolute -right-1.5 -top-1.5 rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                            +{extraCount}
+                          </span>
                         )}
-                      </button>
-                    </th>
-                    <th className="p-4">Produto / Pedido</th>
-                    <th className="p-4">
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold text-white">{itemTitle}</p>
+                        <p className="truncate text-xs text-white/60">
+                          {o.userName || "Cliente"} · {formatDate(o.createdAt)}
+                        </p>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                          <CopyProtocolButton id={o.id} />
+                          <span className="font-mono text-xs font-bold text-white">
+                            {formatBRL(o.total || 0)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      <span
+                        className={`inline-flex rounded-md border px-2 py-0.5 text-xs font-medium ${PRODUCTION_STAGE_COLORS[o.status]}`}
+                      >
+                        {PRODUCTION_STAGE_LABELS[o.status]}
+                      </span>
+                      <span
+                        className={`inline-flex rounded-md border px-2 py-0.5 text-xs font-medium ${payment.badgeClassName}`}
+                      >
+                        {payment.shortLabel}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2 pt-1">
+                      <select
+                        aria-label={`Alterar etapa do pedido ${o.id.slice(0, 8)}`}
+                        value={o.status}
+                        onChange={(e) => onUpdateStatus(o.id, e.target.value)}
+                        className={`min-h-11 min-w-0 flex-1 cursor-pointer rounded-xl border px-3 text-xs font-semibold outline-none ${PRODUCTION_STAGE_COLORS[o.status]}`}
+                      >
+                        {Object.entries(PRODUCTION_STAGE_LABELS).map(([key, label]) => (
+                          <option key={key} value={key} className="bg-[#0c1017] text-white">
+                            {label}
+                          </option>
+                        ))}
+                      </select>
                       <button
                         type="button"
-                        onClick={() => handleSort("userName")}
-                        className="flex items-center gap-1 hover:text-white"
-                      >
-                        Cliente{" "}
-                        <SortIcon field="userName" sortField={sortField} sortDir={sortDir} />
-                      </button>
-                    </th>
-                    <th className="p-4">
-                      <button
-                        type="button"
-                        onClick={() => handleSort("total")}
-                        className="flex items-center gap-1 hover:text-white"
-                      >
-                        Total / Pagamento{" "}
-                        <SortIcon field="total" sortField={sortField} sortDir={sortDir} />
-                      </button>
-                    </th>
-                    <th className="p-4">
-                      <button
-                        type="button"
-                        onClick={() => handleSort("status")}
-                        className="flex items-center gap-1 hover:text-white"
-                      >
-                        Etapa de Produção{" "}
-                        <SortIcon field="status" sortField={sortField} sortDir={sortDir} />
-                      </button>
-                    </th>
-                    <th className="p-4">
-                      <button
-                        type="button"
-                        onClick={() => handleSort("createdAt")}
-                        className="flex items-center gap-1 hover:text-white"
-                      >
-                        Data <SortIcon field="createdAt" sortField={sortField} sortDir={sortDir} />
-                      </button>
-                    </th>
-                    <th className="p-4 text-right">Ações</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredOrders.map((o) => {
-                    const payment = derivePaymentSummary(o);
-                    const firstItem = o.items?.[0];
-                    const itemTitle = primaryItemName(o);
-                    const extraCount = Math.max(0, (o.items?.length ?? 0) - 1);
-                    return (
-                      <tr
-                        key={o.id}
                         onClick={() => onSelectOrder(o)}
-                        className={`cursor-pointer border-b border-white/[0.04] transition-colors hover:bg-white/[0.03] ${
-                          o.status === "CANCELED" ? "opacity-55" : ""
-                        }`}
+                        className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.06] px-3.5 text-xs font-semibold text-white transition hover:bg-white/[0.12]"
                       >
-                        <td
-                          className="p-4"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                          }}
+                        Detalhes <ArrowRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+
+            {/* Desktop table */}
+            <div className="hidden overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0e121a] md:block">
+              <div className="overflow-x-auto no-scrollbar">
+                <table className="w-full min-w-[920px] text-left">
+                  <thead>
+                    <tr className="border-b border-white/[0.07] text-xs font-semibold text-white/50">
+                      <th className="w-10 p-4">
+                        <button
+                          type="button"
+                          onClick={toggleSelectAll}
+                          aria-label="Selecionar todos os pedidos"
+                          className="text-white/50 hover:text-white"
                         >
-                          <button
-                            type="button"
-                            onClick={() => toggleSelect(o.id)}
-                            aria-label={`Selecionar pedido ${o.id.slice(0, 8)}`}
-                            className="text-white/50 hover:text-white"
+                          {selectedIds.size === filteredOrders.length &&
+                          filteredOrders.length > 0 ? (
+                            <CheckSquare className="h-4 w-4 text-primary" />
+                          ) : (
+                            <Square className="h-4 w-4" />
+                          )}
+                        </button>
+                      </th>
+                      <th className="p-4">Produto / Pedido</th>
+                      <th className="p-4">
+                        <button
+                          type="button"
+                          onClick={() => handleSort("userName")}
+                          className="flex items-center gap-1 hover:text-white"
+                        >
+                          Cliente{" "}
+                          <SortIcon field="userName" sortField={sortField} sortDir={sortDir} />
+                        </button>
+                      </th>
+                      <th className="p-4">
+                        <button
+                          type="button"
+                          onClick={() => handleSort("total")}
+                          className="flex items-center gap-1 hover:text-white"
+                        >
+                          Total / Pagamento{" "}
+                          <SortIcon field="total" sortField={sortField} sortDir={sortDir} />
+                        </button>
+                      </th>
+                      <th className="p-4">
+                        <button
+                          type="button"
+                          onClick={() => handleSort("status")}
+                          className="flex items-center gap-1 hover:text-white"
+                        >
+                          Etapa de Produção{" "}
+                          <SortIcon field="status" sortField={sortField} sortDir={sortDir} />
+                        </button>
+                      </th>
+                      <th className="p-4">
+                        <button
+                          type="button"
+                          onClick={() => handleSort("createdAt")}
+                          className="flex items-center gap-1 hover:text-white"
+                        >
+                          Data{" "}
+                          <SortIcon field="createdAt" sortField={sortField} sortDir={sortDir} />
+                        </button>
+                      </th>
+                      <th className="p-4 text-right">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredOrders.map((o) => {
+                      const payment = derivePaymentSummary(o);
+                      const firstItem = o.items?.[0];
+                      const itemTitle = primaryItemName(o);
+                      const extraCount = Math.max(0, (o.items?.length ?? 0) - 1);
+                      return (
+                        <tr
+                          key={o.id}
+                          onClick={() => onSelectOrder(o)}
+                          className={`cursor-pointer border-b border-white/[0.04] transition-colors hover:bg-white/[0.03] ${
+                            o.status === "CANCELED" ? "opacity-55" : ""
+                          }`}
+                        >
+                          <td
+                            className="p-4"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                            }}
                           >
-                            {selectedIds.has(o.id) ? (
-                              <CheckSquare className="h-4 w-4 text-primary" />
-                            ) : (
-                              <Square className="h-4 w-4" />
+                            <button
+                              type="button"
+                              onClick={() => toggleSelect(o.id)}
+                              aria-label={`Selecionar pedido ${o.id.slice(0, 8)}`}
+                              className="text-white/50 hover:text-white"
+                            >
+                              {selectedIds.has(o.id) ? (
+                                <CheckSquare className="h-4 w-4 text-primary" />
+                              ) : (
+                                <Square className="h-4 w-4" />
+                              )}
+                            </button>
+                          </td>
+                          <td className="p-4">
+                            <div className="flex items-center gap-3">
+                              <div className="relative shrink-0">
+                                <OrderItemThumb
+                                  src={firstItem?.image}
+                                  name={itemTitle}
+                                  decorative
+                                  className="h-11 w-11 rounded-lg border border-white/10"
+                                />
+                                {extraCount > 0 && (
+                                  <span className="absolute -right-1.5 -top-1.5 rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                                    +{extraCount}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="max-w-[240px] truncate text-sm font-semibold text-white">
+                                  {itemTitle}
+                                </p>
+                                <div className="mt-1">
+                                  <CopyProtocolButton id={o.id} />
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="p-4">
+                            <p className="max-w-[160px] truncate text-sm font-medium text-white/85">
+                              {o.userName || "Cliente"}
+                            </p>
+                            {o.userEmail && (
+                              <p className="max-w-[160px] truncate text-xs text-white/45">
+                                {o.userEmail}
+                              </p>
                             )}
-                          </button>
-                        </td>
-                        <td className="p-4">
-                          <div className="flex items-center gap-3">
-                            <div className="relative shrink-0">
-                              <OrderItemThumb
-                                src={firstItem?.image}
-                                name={itemTitle}
-                                decorative
-                                className="h-11 w-11 rounded-lg border border-white/10"
-                              />
-                              {extraCount > 0 && (
-                                <span className="absolute -right-1.5 -top-1.5 rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                                  +{extraCount}
+                          </td>
+                          <td className="p-4">
+                            <p className="font-mono text-sm font-bold text-white">
+                              {formatBRL(o.total || 0)}
+                            </p>
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`inline-flex rounded-md border px-2 py-0.5 text-[11px] font-medium ${payment.badgeClassName}`}
+                              >
+                                {payment.shortLabel}
+                              </span>
+                              {payment.isPartial && (
+                                <span className="font-mono text-[11px] text-amber-300">
+                                  resta {formatBRL(payment.balanceDue)}
                                 </span>
                               )}
                             </div>
-                            <div className="min-w-0">
-                              <p className="max-w-[240px] truncate text-sm font-semibold text-white">
-                                {itemTitle}
-                              </p>
-                              <div className="mt-1">
-                                <CopyProtocolButton id={o.id} />
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="p-4">
-                          <p className="max-w-[160px] truncate text-sm font-medium text-white/85">
-                            {o.userName || "Cliente"}
-                          </p>
-                          {o.userEmail && (
-                            <p className="max-w-[160px] truncate text-xs text-white/45">
-                              {o.userEmail}
+                          </td>
+                          <td className="p-4" onClick={(e) => e.stopPropagation()}>
+                            <select
+                              aria-label={`Alterar etapa do pedido ${o.id.slice(0, 8)}`}
+                              value={o.status}
+                              onChange={(e) => onUpdateStatus(o.id, e.target.value)}
+                              className={`min-h-9 cursor-pointer rounded-lg border px-2.5 text-xs font-semibold outline-none ${PRODUCTION_STAGE_COLORS[o.status]}`}
+                            >
+                              {Object.entries(PRODUCTION_STAGE_LABELS).map(([key, label]) => (
+                                <option key={key} value={key} className="bg-[#0c1017] text-white">
+                                  {label}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="p-4">
+                            <p className="whitespace-nowrap font-mono text-xs text-white/55">
+                              {formatDate(o.createdAt)}
                             </p>
-                          )}
-                        </td>
-                        <td className="p-4">
-                          <p className="font-mono text-sm font-bold text-white">
-                            {formatBRL(o.total || 0)}
-                          </p>
-                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                            <span
-                              className={`inline-flex rounded-md border px-2 py-0.5 text-[11px] font-medium ${payment.badgeClassName}`}
-                            >
-                              {payment.shortLabel}
-                            </span>
-                            {payment.isPartial && (
-                              <span className="font-mono text-[11px] text-amber-300">
-                                resta {formatBRL(payment.balanceDue)}
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="p-4" onClick={(e) => e.stopPropagation()}>
-                          <select
-                            aria-label={`Alterar etapa do pedido ${o.id.slice(0, 8)}`}
-                            value={o.status}
-                            onChange={(e) => onUpdateStatus(o.id, e.target.value)}
-                            className={`min-h-9 cursor-pointer rounded-lg border px-2.5 text-xs font-semibold outline-none ${PRODUCTION_STAGE_COLORS[o.status]}`}
-                          >
-                            {Object.entries(PRODUCTION_STAGE_LABELS).map(([key, label]) => (
-                              <option key={key} value={key} className="bg-[#0c1017] text-white">
-                                {label}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-                        <td className="p-4">
-                          <p className="whitespace-nowrap font-mono text-xs text-white/55">
-                            {formatDate(o.createdAt)}
-                          </p>
-                        </td>
-                        <td className="p-4 text-right" onClick={(e) => e.stopPropagation()}>
-                          <div className="flex items-center justify-end gap-1">
-                            <button
-                              type="button"
-                              onClick={() => onSelectOrder(o)}
-                              className="grid h-9 w-9 place-items-center rounded-lg text-white/55 transition hover:bg-white/[0.08] hover:text-white"
-                              title="Ver detalhes"
-                              aria-label="Ver detalhes do pedido"
-                            >
-                              <ArrowRight className="h-4 w-4" />
-                            </button>
-                            {o.status !== "CANCELED" && o.status !== "COMPLETED" && (
+                          </td>
+                          <td className="p-4 text-right" onClick={(e) => e.stopPropagation()}>
+                            <div className="flex items-center justify-end gap-1">
                               <button
                                 type="button"
-                                onClick={() => onCancelOrder(o)}
-                                className="grid h-9 w-9 place-items-center rounded-lg text-white/55 transition hover:bg-red-500/15 hover:text-red-300"
-                                title="Cancelar pedido"
-                                aria-label="Cancelar pedido"
+                                onClick={() => onSelectOrder(o)}
+                                className="grid h-9 w-9 place-items-center rounded-lg text-white/55 transition hover:bg-white/[0.08] hover:text-white"
+                                title="Ver detalhes"
+                                aria-label="Ver detalhes do pedido"
                               >
-                                <XCircle className="h-4 w-4" />
+                                <ArrowRight className="h-4 w-4" />
                               </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => onDeleteOrder(o)}
-                              className="grid h-9 w-9 place-items-center rounded-lg text-white/55 transition hover:bg-red-500/15 hover:text-red-300"
-                              title="Mover para lixeira"
-                              aria-label="Mover pedido para lixeira"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                              {o.status !== "CANCELED" && o.status !== "COMPLETED" && (
+                                <button
+                                  type="button"
+                                  onClick={() => onCancelOrder(o)}
+                                  className="grid h-9 w-9 place-items-center rounded-lg text-white/55 transition hover:bg-red-500/15 hover:text-red-300"
+                                  title="Cancelar pedido"
+                                  aria-label="Cancelar pedido"
+                                >
+                                  <XCircle className="h-4 w-4" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => onDeleteOrder(o)}
+                                className="grid h-9 w-9 place-items-center rounded-lg text-white/55 transition hover:bg-red-500/15 hover:text-red-300"
+                                title="Mover para lixeira"
+                                aria-label="Mover pedido para lixeira"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
-          </div>
+          </>
         )}
 
         {/* ── KANBAN VIEW ── */}

@@ -10,6 +10,7 @@ import {
 import { AnimatePresence, MotionConfig } from "framer-motion";
 import { HelmetProvider } from "react-helmet-async";
 import { Navbar } from "./components/layout/Navbar";
+import { MobileBottomNav } from "./components/layout/MobileBottomNav";
 import { ErrorBoundary } from "./components/layout/ErrorBoundary";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { CartProvider } from "./contexts/CartContext";
@@ -299,6 +300,7 @@ function RouterContent() {
           </main>
 
           {!isAdminPage && <DeferredFooter />}
+          {!isAdminPage && <MobileBottomNav />}
 
           {!isAdminPage && (
             <Suspense fallback={null}>
@@ -307,7 +309,8 @@ function RouterContent() {
           )}
           <Suspense fallback={null}>
             <Toaster
-              position="bottom-center"
+              position="top-center"
+              offset={72}
               richColors
               closeButton
               theme={theme}

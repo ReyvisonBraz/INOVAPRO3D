@@ -5,7 +5,6 @@ import {
   clearProductsCategory,
   updateProductsCategory,
 } from "../../services/products";
-import { X } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
 import { cn } from "../../lib/utils";
@@ -19,7 +18,8 @@ import {
 import { ADMIN_MENU_ITEMS, ADMIN_TAB_SUBTITLES } from "./adminConfig";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { AdminSidebar } from "./components/AdminSidebar";
-import type { Order, Quote, Ticket } from "../../types/domain";
+import { AdminMobileDock } from "./components/AdminMobileDock";
+import type { Order, OrderItem, Quote, Ticket } from "../../types/domain";
 import { useAdminData } from "./hooks/useAdminData";
 import { useAdminActions } from "./hooks/useAdminActions";
 import { useCategoryAdmin } from "./hooks/useCategoryAdmin";
@@ -52,21 +52,11 @@ import { AdminPanelRoute, AdminPanelRouter } from "./components/AdminPanelRouter
 import { AdminCustomerDetailModal } from "./components/AdminCustomerDetailModal";
 import { AdminCustomerFormModal } from "./components/AdminCustomerFormModal";
 import { AdminMaterialFormModal } from "./components/AdminMaterialFormModal";
+import { AdminStockAdjustModal } from "./components/AdminStockAdjustModal";
 import { AdminShowcaseFormModal } from "./components/AdminShowcaseFormModal";
 import { AdminOrderDetailModal } from "./components/AdminOrderDetailModal";
 import { AdminQuoteApproveModal } from "./components/AdminQuoteApproveModal";
-import { AdminQuoteApprovalSuccess } from "./components/AdminQuoteApprovalSuccess";
-import { AdminQuoteEditorHeader } from "./components/AdminQuoteEditorHeader";
-import { AdminQuoteCalcSnapshotNotice } from "./components/AdminQuoteCalcSnapshotNotice";
-import { AdminQuoteEditorOverview } from "./components/AdminQuoteEditorOverview";
-import { AdminQuoteTechnicalSection } from "./components/AdminQuoteTechnicalSection";
-import { AdminQuoteCustomerSection } from "./components/AdminQuoteCustomerSection";
-import { AdminQuoteImageSection } from "./components/AdminQuoteImageSection";
-import { AdminQuoteCommercialSection } from "./components/AdminQuoteCommercialSection";
-import { AdminQuoteNotesSection } from "./components/AdminQuoteNotesSection";
-import { AdminQuoteProductSpecSection } from "./components/AdminQuoteProductSpecSection";
-import { AdminQuotePricingAssistant } from "./components/AdminQuotePricingAssistant";
-import { AdminQuoteEditorActions } from "./components/AdminQuoteEditorActions";
+import { AdminQuoteDetailModal } from "./components/AdminQuoteDetailModal";
 import { AdminProductFormModal } from "./components/AdminProductFormModal";
 import { AdminCategoryFormModal } from "./components/AdminCategoryFormModal";
 
@@ -167,11 +157,22 @@ export default function AdminDashboard() {
   const {
     selectedOrder,
     setSelectedOrder,
+    selectOrder,
     editingItems,
     editedItems,
+    isSavingItems,
     handleToggleItemEditing,
     updateEditedItem,
-  } = useOrderEditing();
+  } = useOrderEditing({
+    onItemsUpdated: useCallback(
+      (orderId: string, items: OrderItem[], total: number) => {
+        setOrders((prev) =>
+          prev.map((order) => (order.id === orderId ? { ...order, items, total } : order)),
+        );
+      },
+      [setOrders],
+    ),
+  });
   const [selectedCustomer, setSelectedCustomer] = useState<Quote | Ticket | null>(null);
 
   // ── Categorias ──
@@ -323,6 +324,10 @@ export default function AdminDashboard() {
     openMaterialEditor,
     closeMaterialForm,
     handleMaterialSubmit,
+    adjustingMaterial,
+    isAdjustingStock,
+    closeStockAdjust,
+    submitStockAdjust,
     handleAdjustMaterialStock,
   } = useMaterialAdmin({ fetchData });
 
@@ -627,15 +632,15 @@ export default function AdminDashboard() {
     openForm: openCouponForm,
     handleCreate: handleCreateCoupon,
     handleToggle: handleToggleCoupon,
-  } = useCouponAdmin(fetchData);
+  } = useCouponAdmin(fetchData, coupons);
 
   const handleTabChange = useCallback((tab: string) => setActiveTab(tab as AdminTabId), []);
   const handleSelectOrderAndTab = useCallback(
     (o: Order) => {
       setActiveTab("orders");
-      setSelectedOrder(o);
+      selectOrder(o);
     },
-    [setSelectedOrder],
+    [selectOrder],
   );
 
   // ── Confirm dialog ──
@@ -824,7 +829,7 @@ export default function AdminDashboard() {
                 <AdminOrdersPanel
                   orders={filteredOrders}
                   searchTerm={searchTerm}
-                  onSelectOrder={setSelectedOrder}
+                  onSelectOrder={selectOrder}
                   onUpdateStatus={(id, status) => updateStatus("orders", id, status)}
                   onCreateManual={() => setManualSaleMode("order")}
                   onCancelOrder={(o) =>
@@ -1044,7 +1049,7 @@ export default function AdminDashboard() {
                   onOpenOrder={(orderId) => {
                     const found = orders.find((order) => order.id === orderId);
                     setActiveTab("orders");
-                    if (found) setSelectedOrder(found);
+                    if (found) selectOrder(found);
                   }}
                   onDeleteQuote={(type, id) =>
                     triggerConfirm(
@@ -1131,10 +1136,22 @@ export default function AdminDashboard() {
                   selectedTicket={selectedCustomer as Ticket | null}
                   replyText={replyText}
                   onSelectTicket={(t) => setSelectedCustomer(t)}
+                  onCloseTicket={() => setSelectedCustomer(null)}
                   onReplyChange={setReplyText}
                   onSendReply={handleSendReply}
                   onMarkResolved={(id) => handleUpdateTicket(id, "RESOLVIDO")}
-                  onDeleteTicket={(id) => deleteItem("tickets", id)}
+                  onDeleteTicket={(id) =>
+                    triggerConfirm(
+                      "Excluir ticket",
+                      "Tem certeza que deseja excluir este ticket de suporte?",
+                      () => {
+                        void deleteItem("tickets", id);
+                        setSelectedCustomer(null);
+                      },
+                      true,
+                      "Excluir",
+                    )
+                  }
                 />
               </AdminPanelRoute>
               <AdminPanelRoute tab="crm">
@@ -1151,7 +1168,15 @@ export default function AdminDashboard() {
               <AdminPanelRoute tab="faqs">
                 <AdminFAQPanel
                   faqs={faqs}
-                  onDeleteFAQ={(id) => deleteItem("faqs", id)}
+                  onDeleteFAQ={(id) =>
+                    triggerConfirm(
+                      "Excluir FAQ",
+                      "Tem certeza que deseja remover esta pergunta frequente?",
+                      () => void deleteItem("faqs", id),
+                      true,
+                      "Excluir",
+                    )
+                  }
                   onAddFAQ={() => setIsAddingFAQ(true)}
                   isAddingFAQ={isAddingFAQ}
                   newFAQ={newFAQ}
@@ -1177,7 +1202,15 @@ export default function AdminDashboard() {
                   onOpen={openCouponForm}
                   onCreate={handleCreateCoupon}
                   onToggle={handleToggleCoupon}
-                  onDelete={(id) => void deleteItem("coupons", id)}
+                  onDelete={(id) =>
+                    triggerConfirm(
+                      "Excluir cupom",
+                      "Tem certeza que deseja excluir este cupom?",
+                      () => void deleteItem("coupons", id),
+                      true,
+                      "Excluir",
+                    )
+                  }
                   onClose={() => setCouponAdding(false)}
                 />
               </AdminPanelRoute>
@@ -1269,6 +1302,16 @@ export default function AdminDashboard() {
         </div>
       </main>
 
+      <AdminMobileDock
+        activeTab={activeTab}
+        ordersBadge={sidebarCounts.orders}
+        quotesBadge={sidebarCounts.quotes}
+        isMenuOpen={isSidebarOpen}
+        onSelectTab={(tab) => setActiveTab(tab)}
+        onOpenCalculator={() => openAdminCalculator({ mode: "NEW" })}
+        onOpenMenu={() => setIsSidebarOpen(true)}
+      />
+
       {/* ── MODALS ── */}
 
       {/* Order Detail Modal */}
@@ -1279,7 +1322,8 @@ export default function AdminDashboard() {
             order={selectedOrder}
             editingItems={editingItems}
             editedItems={editedItems}
-            onClose={() => setSelectedOrder(null)}
+            isSavingItems={isSavingItems}
+            onClose={() => selectOrder(null)}
             onChangeStatus={(status) => updateStatus("orders", selectedOrder.id, status)}
             onRecordPayment={async (input) => {
               await recordOrderPayment(selectedOrder, input);
@@ -1290,7 +1334,7 @@ export default function AdminDashboard() {
                 `Deseja realmente cancelar o pedido #${selectedOrder.id.slice(0, 12)}? O status será alterado para CANCELADO.`,
                 () => {
                   updateStatus("orders", selectedOrder.id, "CANCELED");
-                  setSelectedOrder(null);
+                  selectOrder(null);
                 },
                 true,
                 "Sim, Cancelar Pedido",
@@ -1302,7 +1346,7 @@ export default function AdminDashboard() {
                 `O pedido #${selectedOrder.id.slice(0, 12)} poderá ser restaurado depois. Pedidos pagos, em revisão ou em andamento são protegidos.`,
                 () => {
                   deleteItem("orders", selectedOrder.id);
-                  setSelectedOrder(null);
+                  selectOrder(null);
                 },
                 true,
                 "Mover para lixeira",
@@ -1318,172 +1362,115 @@ export default function AdminDashboard() {
 
         {/* Quote Detail Modal */}
         {selectedCustomer && activeTab === "quotes" && (
-          <div
-            key="quote-detail"
-            className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-black/90 p-2 backdrop-blur-2xl sm:p-6"
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="relative my-auto max-h-[95vh] w-full max-w-6xl overflow-y-auto rounded-[24px] border border-white/10 bg-[#090c13] p-4 shadow-2xl shadow-black/60 sm:rounded-[32px] sm:p-7 lg:p-9"
-            >
-              <button
-                onClick={() => setSelectedCustomer(null)}
-                className="sticky top-0 z-30 float-right grid h-10 w-10 place-items-center rounded-xl border border-white/10 bg-[#111722]/95 text-white/60 shadow-xl backdrop-blur transition-all hover:border-white/30 hover:text-white"
-                aria-label="Fechar editor de orçamento"
-              >
-                <X className="w-5 h-5" />
-              </button>
-              {approvalStatus?.success ? (
-                <AdminQuoteApprovalSuccess
-                  quote={selectedCustomer}
-                  approvalStatus={approvalStatus}
-                  onSendWhatsApp={() =>
-                    handleWhatsAppQuote(
-                      selectedCustomer,
-                      approvalStatus.finalPrice || 45.9,
-                      approvalStatus.orderId,
-                      approvalStatus.finalPhone,
-                      approvalStatus.finalInfill,
-                      approvalStatus.finalTime,
-                      approvalStatus.finalWeight,
-                    )
-                  }
-                  onGoToOrders={() => {
-                    setSelectedCustomer(null);
-                    setApprovalStatus(null);
-                    setActiveTab("orders");
-                  }}
-                />
-              ) : (
-                <>
-                  <AdminQuoteEditorHeader quoteId={selectedCustomer.id} total={editingQuoteTotal} />
-
-                  {"calcSnapshot" in selectedCustomer && selectedCustomer.calcSnapshot && (
-                    <AdminQuoteCalcSnapshotNotice
-                      onEditInCalculator={() => {
-                        openAdminCalculator({ mode: "EDIT", quote: selectedCustomer });
-                        setSelectedCustomer(null);
-                      }}
-                      onDuplicate={() => {
-                        openAdminCalculator({ mode: "DUPLICATE", quote: selectedCustomer });
-                        setSelectedCustomer(null);
-                      }}
-                    />
-                  )}
-
-                  <AdminQuoteEditorOverview
-                    imageUrl={editingQuoteImageUrl}
-                    customerName={editingQuoteCustomerName}
-                    total={editingQuoteTotal}
-                    fileName={editingQuoteFileName}
-                    onChangeFileName={setEditingQuoteFileName}
-                  />
-
-                  <div className="quote-editor-grid">
-                    <AdminQuoteTechnicalSection
-                      material={editingQuoteMaterial}
-                      quantity={editingQuoteQuantity}
-                      unitPrice={editingQuoteUnitPrice}
-                      printTime={editingQuoteTime}
-                      weight={editingQuoteWeight}
-                      infill={editingQuoteInfill}
-                      onChangeMaterial={setEditingQuoteMaterial}
-                      onChangeQuantity={handleQuantityChange}
-                      onChangeUnitPrice={handleUnitPriceChange}
-                      onChangePrintTime={setEditingQuoteTime}
-                      onChangeWeight={setEditingQuoteWeight}
-                      onChangeInfill={setEditingQuoteInfill}
-                    />
-                    <AdminQuoteCustomerSection
-                      name={editingQuoteCustomerName}
-                      phone={editingQuotePhone}
-                      email={editingQuoteCustomerEmail}
-                      notes={editingQuoteCustomerNotes}
-                      onChangeName={setEditingQuoteCustomerName}
-                      onChangePhone={setEditingQuotePhone}
-                      onChangeEmail={setEditingQuoteCustomerEmail}
-                      onChangeNotes={setEditingQuoteCustomerNotes}
-                    />
-
-                    <AdminQuoteImageSection
-                      imageUrl={editingQuoteImageUrl}
-                      onChangeImageUrl={setEditingQuoteImageUrl}
-                      onUploadImage={handleQuoteImageUpload}
-                    />
-
-                    <AdminQuoteProductSpecSection
-                      spec={editingQuoteProductSpec}
-                      derived={editingQuoteDerivedSpec}
-                      showOnQuote={editingQuoteShowProductSpec}
-                      highlightNotes={editingQuoteHighlightNotes}
-                      onSpecChange={setEditingQuoteProductSpec}
-                      onShowOnQuoteChange={setEditingQuoteShowProductSpec}
-                      onHighlightNotesChange={setEditingQuoteHighlightNotes}
-                    />
-                    <AdminQuotePricingAssistant
-                      isOpen={isCalcAssistantOpen}
-                      result={quoteAssistantResult}
-                      onToggle={() => setIsCalcAssistantOpen(!isCalcAssistantOpen)}
-                      onApplySuggestedPrice={handleQuoteTotalChange}
-                    />
-
-                    <AdminQuoteCommercialSection
-                      total={editingQuoteTotal}
-                      quantity={editingQuoteQuantity}
-                      unitPrice={editingQuoteUnitPrice}
-                      validUntil={editingQuoteValidUntil}
-                      paymentTerms={editingQuotePaymentTerms}
-                      showImage={editingQuoteShowImage}
-                      onChangeTotal={handleQuoteTotalChange}
-                      onChangeValidUntil={setEditingQuoteValidUntil}
-                      onChangePaymentTerms={setEditingQuotePaymentTerms}
-                      onChangeShowImage={setEditingQuoteShowImage}
-                    />
-
-                    <AdminQuoteNotesSection
-                      notes={editingQuoteNotes}
-                      onChangeNotes={setEditingQuoteNotes}
-                    />
-                    <AdminQuoteEditorActions
-                      documentActions={
-                        editingQuotePreview
-                          ? {
-                              onPrintClientQuote: () =>
-                                handlePrintSavedQuote(editingQuotePreview, "CLIENT"),
-                              onPrintProductionSheet: () =>
-                                handlePrintSavedQuote(editingQuotePreview, "PRODUCTION"),
-                            }
-                          : null
-                      }
-                      isApproving={isApprovingQuote}
-                      onSendWhatsApp={() =>
-                        handleWhatsAppQuote(selectedCustomer, editingQuoteTotal)
-                      }
-                      onSave={() => handleSaveQuoteSpecifications(selectedCustomer)}
-                      onApprove={() => {
-                        if (isQuoteRecord(selectedCustomer)) {
-                          setQuoteToApprove(selectedCustomer);
-                        }
-                      }}
-                      onDiscard={() =>
-                        triggerConfirm(
-                          "Descartar Orçamento",
-                          "Tem certeza que deseja excluir permanentemente este orçamento?",
-                          () => {
-                            deleteItem("quotes", selectedCustomer.id);
-                            setSelectedCustomer(null);
-                          },
-                          true,
-                        )
-                      }
-                    />
-                  </div>
-                </>
-              )}
-            </motion.div>
-          </div>
+          <AdminQuoteDetailModal
+            key={`quote-detail-${selectedCustomer.id}`}
+            quote={selectedCustomer}
+            approvalStatus={approvalStatus}
+            total={editingQuoteTotal}
+            fileName={editingQuoteFileName}
+            material={editingQuoteMaterial}
+            quantity={editingQuoteQuantity}
+            unitPrice={editingQuoteUnitPrice}
+            printTime={editingQuoteTime}
+            weight={editingQuoteWeight}
+            infill={editingQuoteInfill}
+            customerName={editingQuoteCustomerName}
+            phone={editingQuotePhone}
+            customerEmail={editingQuoteCustomerEmail}
+            customerNotes={editingQuoteCustomerNotes}
+            imageUrl={editingQuoteImageUrl}
+            productSpec={editingQuoteProductSpec}
+            derivedSpec={editingQuoteDerivedSpec}
+            showProductSpec={editingQuoteShowProductSpec}
+            highlightNotes={editingQuoteHighlightNotes}
+            validUntil={editingQuoteValidUntil}
+            paymentTerms={editingQuotePaymentTerms}
+            showImage={editingQuoteShowImage}
+            adminNotes={editingQuoteNotes}
+            isCalcAssistantOpen={isCalcAssistantOpen}
+            quoteAssistantResult={quoteAssistantResult}
+            isApproving={isApprovingQuote}
+            canPrintDocuments={Boolean(editingQuotePreview)}
+            onClose={() => setSelectedCustomer(null)}
+            onSendWhatsApp={() => handleWhatsAppQuote(selectedCustomer, editingQuoteTotal)}
+            onSendApprovedWhatsApp={() =>
+              handleWhatsAppQuote(
+                selectedCustomer,
+                approvalStatus?.finalPrice || 45.9,
+                approvalStatus?.orderId,
+                approvalStatus?.finalPhone,
+                approvalStatus?.finalInfill,
+                approvalStatus?.finalTime,
+                approvalStatus?.finalWeight,
+              )
+            }
+            onGoToOrders={() => {
+              setSelectedCustomer(null);
+              setApprovalStatus(null);
+              setActiveTab("orders");
+            }}
+            onEditInCalculator={() => {
+              if (isQuoteRecord(selectedCustomer)) {
+                openAdminCalculator({ mode: "EDIT", quote: selectedCustomer });
+                setSelectedCustomer(null);
+              }
+            }}
+            onDuplicateInCalculator={() => {
+              if (isQuoteRecord(selectedCustomer)) {
+                openAdminCalculator({ mode: "DUPLICATE", quote: selectedCustomer });
+                setSelectedCustomer(null);
+              }
+            }}
+            onChangeFileName={setEditingQuoteFileName}
+            onChangeMaterial={setEditingQuoteMaterial}
+            onChangeQuantity={handleQuantityChange}
+            onChangeUnitPrice={handleUnitPriceChange}
+            onChangePrintTime={setEditingQuoteTime}
+            onChangeWeight={setEditingQuoteWeight}
+            onChangeInfill={setEditingQuoteInfill}
+            onChangeCustomerName={setEditingQuoteCustomerName}
+            onChangePhone={setEditingQuotePhone}
+            onChangeCustomerEmail={setEditingQuoteCustomerEmail}
+            onChangeCustomerNotes={setEditingQuoteCustomerNotes}
+            onChangeImageUrl={setEditingQuoteImageUrl}
+            onUploadImage={handleQuoteImageUpload}
+            onProductSpecChange={setEditingQuoteProductSpec}
+            onShowProductSpecChange={setEditingQuoteShowProductSpec}
+            onHighlightNotesChange={setEditingQuoteHighlightNotes}
+            onToggleCalcAssistant={() => setIsCalcAssistantOpen(!isCalcAssistantOpen)}
+            onChangeTotal={handleQuoteTotalChange}
+            onChangeValidUntil={setEditingQuoteValidUntil}
+            onChangePaymentTerms={setEditingQuotePaymentTerms}
+            onChangeShowImage={setEditingQuoteShowImage}
+            onChangeAdminNotes={setEditingQuoteNotes}
+            onPrintClientQuote={
+              editingQuotePreview
+                ? () => handlePrintSavedQuote(editingQuotePreview, "CLIENT")
+                : undefined
+            }
+            onPrintProductionSheet={
+              editingQuotePreview
+                ? () => handlePrintSavedQuote(editingQuotePreview, "PRODUCTION")
+                : undefined
+            }
+            onSave={() => handleSaveQuoteSpecifications(selectedCustomer)}
+            onApprove={() => {
+              if (isQuoteRecord(selectedCustomer)) {
+                setQuoteToApprove(selectedCustomer);
+              }
+            }}
+            onDiscard={() =>
+              triggerConfirm(
+                "Descartar Orçamento",
+                "Tem certeza que deseja excluir permanentemente este orçamento?",
+                () => {
+                  deleteItem("quotes", selectedCustomer.id);
+                  setSelectedCustomer(null);
+                },
+                true,
+              )
+            }
+          />
         )}
 
         {manualSaleMode && (
@@ -1521,11 +1508,22 @@ export default function AdminDashboard() {
             onClose={() => setSelectedCRMUser(null)}
             onEdit={openCustomerEditor}
             onSelectOrder={(order) => {
-              setSelectedOrder(order);
+              selectOrder(order);
               setSelectedCRMUser(null);
             }}
             onEmail={(email) => window.open(`mailto:${email}`)}
-            onDelete={(id) => deleteItem("customers", id)}
+            onDelete={(id) =>
+              triggerConfirm(
+                "Excluir cliente",
+                `Deseja excluir “${selectedCRMUser.name || "este cliente"}” do CRM?`,
+                () => {
+                  void deleteItem("customers", id);
+                  setSelectedCRMUser(null);
+                },
+                true,
+                "Excluir cliente",
+              )
+            }
           />
         )}
 
@@ -1550,6 +1548,16 @@ export default function AdminDashboard() {
             onClose={closeMaterialForm}
             isEditing={Boolean(editingMaterialId)}
             isSubmitting={isSubmittingMaterial}
+          />
+        )}
+
+        {adjustingMaterial && (
+          <AdminStockAdjustModal
+            key={`stock-adjust-${adjustingMaterial.id}`}
+            material={adjustingMaterial}
+            isSaving={isAdjustingStock}
+            onClose={closeStockAdjust}
+            onSubmit={submitStockAdjust}
           />
         )}
 

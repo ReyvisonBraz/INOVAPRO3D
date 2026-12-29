@@ -2,6 +2,7 @@ import { Dispatch, FormEvent, SetStateAction, useCallback, useState } from "reac
 import {
   addDoc,
   collection,
+  deleteField,
   doc,
   serverTimestamp,
   updateDoc,
@@ -100,7 +101,11 @@ export function useCategoryAdmin({ categories, setCategories, fetchData }: Deps)
             : siblingCount,
           updatedAt: serverTimestamp(),
         };
-        if (newCategory.image) data.image = newCategory.image;
+        if (newCategory.image) {
+          data.image = newCategory.image;
+        } else if (isEditingCategory) {
+          data.image = deleteField();
+        }
         if (isEditingCategory && editingCategoryId) {
           await updateDoc(
             doc(db, "categories", editingCategoryId),

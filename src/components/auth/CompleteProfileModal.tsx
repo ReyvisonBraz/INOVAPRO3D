@@ -1,9 +1,9 @@
-import { useState, FormEvent } from "react";
-import { motion } from "framer-motion";
-import { Smartphone, User, ChevronRight, X } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { ChevronRight, Smartphone, User } from "lucide-react";
+import { toast } from "sonner";
 import { useAuth } from "../../contexts/AuthContext";
 import { Button } from "../ui/Button";
-import { toast } from "sonner";
+import { ResponsiveSheet } from "../ui/ResponsiveSheet";
 
 interface Props {
   onDismiss: () => void;
@@ -28,8 +28,7 @@ export default function CompleteProfileModal({ onDismiss }: Props) {
     const d = v.replace(/\D/g, "").slice(0, 11);
     if (d.length <= 2) return d;
     if (d.length <= 7) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
-    if (d.length <= 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
-    return v;
+    return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -48,6 +47,7 @@ export default function CompleteProfileModal({ onDismiss }: Props) {
         phone: phoneClean,
       });
       toast.success("Perfil salvo! Bem-vindo(a) à INOVAPRO3D.");
+      onDismiss();
     } catch {
       toast.error("Erro ao salvar. Tente novamente.");
     } finally {
@@ -56,114 +56,112 @@ export default function CompleteProfileModal({ onDismiss }: Props) {
   };
 
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/95 backdrop-blur-3xl">
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95, y: 20 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.95, y: 20 }}
-        transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-        className="w-full max-w-md bg-surface border border-white/10 rounded-[40px] p-8 sm:p-10 relative overflow-hidden"
-      >
-        {/* decorative glow */}
-        <div className="absolute -top-20 -right-20 w-64 h-64 bg-primary/10 rounded-full blur-[80px] pointer-events-none" />
-
-        <button
-          onClick={onDismiss}
-          className="absolute top-6 right-6 p-2 rounded-2xl hover:bg-white/5 transition-all group"
-          aria-label="Fechar"
-        >
-          <X className="w-5 h-5 text-dim group-hover:text-white transition-colors" />
-        </button>
-
-        {/* avatar from Google */}
-        {profile?.photoURL && (
+    <ResponsiveSheet
+      open
+      onClose={onDismiss}
+      eyebrow="Bem-vindo(a)"
+      title="Complete seu perfil"
+      subtitle="Para receber avisos do seu pedido via WhatsApp."
+      zIndexClass="z-[150]"
+      closeLabel="Fechar cadastro de perfil"
+      icon={
+        profile?.photoURL ? (
           <img
             src={profile.photoURL}
             alt=""
-            className="w-16 h-16 rounded-full border-2 border-primary/30 mb-6 object-cover"
+            className="h-11 w-11 rounded-xl border border-primary/30 object-cover"
           />
-        )}
-
-        <p className="text-[10px] font-black uppercase tracking-[0.3em] text-primary mb-1">
-          Bem-vindo(a)
-        </p>
-        <h2 className="text-2xl sm:text-3xl font-display font-black italic tracking-tight mb-2">
-          Complete seu perfil
-        </h2>
-        <p className="text-white/40 text-sm mb-8 leading-relaxed">
-          Para receber atualizações do seu pedido via WhatsApp, preencha seus dados abaixo.
-        </p>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label className="text-[10px] font-black uppercase tracking-widest text-white/40">
-                Nome
-              </label>
-              <div className="relative">
-                <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-white/20 pointer-events-none" />
-                <input
-                  required
-                  value={firstName}
-                  onChange={(e) => setFirstName(e.target.value)}
-                  placeholder="João"
-                  className="w-full pl-10 pr-4 py-3.5 bg-white/[0.04] border border-white/10 rounded-2xl text-sm font-medium outline-none focus:border-primary/50 transition-all placeholder:text-white/20"
-                />
-              </div>
-            </div>
-            <div className="space-y-1">
-              <label className="text-[10px] font-black uppercase tracking-widest text-white/40">
-                Sobrenome
-              </label>
-              <input
-                required
-                value={lastName}
-                onChange={(e) => setLastName(e.target.value)}
-                placeholder="Silva"
-                className="w-full px-4 py-3.5 bg-white/[0.04] border border-white/10 rounded-2xl text-sm font-medium outline-none focus:border-primary/50 transition-all placeholder:text-white/20"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-[10px] font-black uppercase tracking-widest text-white/40">
-              WhatsApp (com DDD)
-            </label>
-            <div className="relative">
-              <Smartphone className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-white/20 pointer-events-none" />
-              <input
-                required
-                type="tel"
-                inputMode="numeric"
-                value={phone}
-                onChange={(e) => setPhone(formatPhone(e.target.value))}
-                placeholder="(91) 99999-9999"
-                className="w-full pl-10 pr-4 py-3.5 bg-white/[0.04] border border-white/10 rounded-2xl text-sm font-medium outline-none focus:border-primary/50 transition-all placeholder:text-white/20"
-              />
-            </div>
-            <p className="text-[10px] text-white/20 font-medium pl-1">
-              Usado apenas para avisos do seu pedido — nunca para spam.
-            </p>
-          </div>
-
+        ) : (
+          <User className="h-5 w-5" />
+        )
+      }
+      footer={
+        <div className="space-y-2">
           <Button
             type="submit"
+            form="complete-profile-form"
             disabled={saving}
-            className="w-full h-14 rounded-2xl font-black uppercase tracking-widest gap-2 mt-2"
+            className="min-h-12 w-full gap-2 rounded-xl text-sm font-semibold"
           >
-            {saving ? "Salvando..." : "Salvar e Continuar"}
-            {!saving && <ChevronRight className="w-4 h-4" />}
+            {saving ? "Salvando..." : "Salvar e continuar"}
+            {!saving && <ChevronRight className="h-4 w-4" />}
           </Button>
-
           <button
             type="button"
             onClick={onDismiss}
-            className="w-full text-center text-[11px] text-white/25 hover:text-white/50 transition-colors py-2 font-medium"
+            className="min-h-11 w-full rounded-xl text-center text-xs font-medium text-dim transition-colors hover:bg-surface-elevated hover:text-foreground"
           >
             Completar mais tarde
           </button>
-        </form>
-      </motion.div>
-    </div>
+        </div>
+      }
+    >
+      <p className="mb-5 text-sm leading-relaxed text-secondary">
+        Preencha seu nome e celular com DDD para agilizar entregas e confirmações dos seus pedidos.
+      </p>
+
+      <form id="complete-profile-form" onSubmit={handleSubmit} className="space-y-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <label
+              htmlFor="profile-first-name"
+              className="block text-xs font-semibold text-secondary"
+            >
+              Nome
+            </label>
+            <div className="relative">
+              <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-dim" />
+              <input
+                id="profile-first-name"
+                required
+                value={firstName}
+                onChange={(e) => setFirstName(e.target.value)}
+                placeholder="João"
+                className="min-h-12 w-full rounded-xl border border-border-strong bg-surface pl-10 pr-4 text-sm font-medium text-foreground outline-none transition-colors placeholder:text-subtle focus:border-primary"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="profile-last-name"
+              className="block text-xs font-semibold text-secondary"
+            >
+              Sobrenome
+            </label>
+            <input
+              id="profile-last-name"
+              required
+              value={lastName}
+              onChange={(e) => setLastName(e.target.value)}
+              placeholder="Silva"
+              className="min-h-12 w-full rounded-xl border border-border-strong bg-surface px-4 text-sm font-medium text-foreground outline-none transition-colors placeholder:text-subtle focus:border-primary"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label htmlFor="profile-phone" className="block text-xs font-semibold text-secondary">
+            WhatsApp (com DDD)
+          </label>
+          <div className="relative">
+            <Smartphone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-dim" />
+            <input
+              id="profile-phone"
+              required
+              type="tel"
+              inputMode="numeric"
+              value={phone}
+              onChange={(e) => setPhone(formatPhone(e.target.value))}
+              placeholder="(91) 99999-9999"
+              className="min-h-12 w-full rounded-xl border border-border-strong bg-surface pl-10 pr-4 font-mono text-sm font-medium text-foreground outline-none transition-colors placeholder:text-subtle focus:border-primary"
+            />
+          </div>
+          <p className="pl-1 text-xs text-dim">
+            Usado apenas para atualizações dos seus pedidos — nunca para spam.
+          </p>
+        </div>
+      </form>
+    </ResponsiveSheet>
   );
 }

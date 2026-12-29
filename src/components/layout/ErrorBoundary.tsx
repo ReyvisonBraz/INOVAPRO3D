@@ -102,27 +102,27 @@ export class ErrorBoundary extends Component<Props, State> {
       const { reportOpen, note, sending, sent, protocol } = this.state;
 
       return (
-        <div className="min-h-[60vh] flex items-center justify-center px-6">
+        <div className="min-h-[60vh] flex items-center justify-center px-6 py-12">
           <div className="text-center max-w-md w-full">
             <div className="w-16 h-16 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center mx-auto mb-6">
               <AlertTriangle className="w-8 h-8 text-red-500" />
             </div>
-            <h2 className="text-xl font-black font-display uppercase tracking-tight text-white mb-3">
+            <h2 className="text-xl font-black font-display uppercase tracking-tight text-foreground mb-3">
               {chunkError ? "Nova versão disponível" : "Algo deu errado"}
             </h2>
-            <p className="text-sm text-white/40 font-medium leading-relaxed mb-8">
+            <p className="text-sm text-secondary font-medium leading-relaxed mb-8">
               {chunkError
                 ? "O site foi atualizado. Recarregue para carregar a versão mais recente."
                 : "Tivemos um problema ao carregar esta parte. Nossa equipe já foi avisada automaticamente — você pode contar o que aconteceu para nos ajudar a corrigir mais rápido."}
             </p>
 
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-              <Button onClick={this.handleReset} className="gap-2">
+              <Button onClick={this.handleReset} className="gap-2 min-h-11 w-full sm:w-auto">
                 <RefreshCw className="w-4 h-4" />
                 {chunkError ? "Atualizar agora" : "Tentar Novamente"}
               </Button>
-              <Link to="/">
-                <Button variant="outline" className="gap-2">
+              <Link to="/" className="w-full sm:w-auto">
+                <Button variant="outline" className="gap-2 min-h-11 w-full sm:w-auto">
                   <Home className="w-4 h-4" />
                   Voltar ao Início
                 </Button>
@@ -133,19 +133,19 @@ export class ErrorBoundary extends Component<Props, State> {
             {!chunkError && (
               <div className="mt-8">
                 {sent ? (
-                  <div className="rounded-2xl border border-green-500/20 bg-green-500/[0.07] p-4 text-left">
-                    <p className="flex items-center gap-2 text-sm font-bold text-green-400">
+                  <div className="rounded-2xl border border-green-500/25 bg-green-500/10 p-4 text-left">
+                    <p className="flex items-center gap-2 text-sm font-bold text-green-700 dark:text-green-400">
                       <CheckCircle2 className="w-4 h-4" /> Relato enviado. Obrigado!
                     </p>
                     {protocol && (
-                      <p className="mt-1 text-[11px] text-white/40 font-mono">
+                      <p className="mt-1 text-[11px] text-secondary font-mono">
                         Protocolo: {protocol}
                       </p>
                     )}
                   </div>
                 ) : reportOpen ? (
-                  <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-left space-y-3">
-                    <label className="text-[10px] font-black uppercase tracking-widest text-white/40">
+                  <div className="rounded-2xl border border-border bg-surface-card p-4 text-left space-y-3 shadow-sm">
+                    <label className="text-[10px] font-black uppercase tracking-widest text-secondary">
                       O que você estava fazendo? (opcional)
                     </label>
                     <textarea
@@ -153,12 +153,12 @@ export class ErrorBoundary extends Component<Props, State> {
                       onChange={(e) => this.setState({ note: e.target.value })}
                       rows={3}
                       placeholder="Ex: cliquei em finalizar pedido e a tela travou…"
-                      className="w-full resize-none rounded-xl border border-white/10 bg-white/[0.04] p-3 text-xs text-white outline-none focus:border-primary/50 placeholder:text-white/25"
+                      className="w-full resize-none rounded-xl border border-border bg-surface-elevated p-3 text-xs text-foreground outline-none focus:border-primary/50 placeholder:text-dim"
                     />
                     <Button
                       onClick={this.handleSendReport}
                       loading={sending}
-                      className="w-full gap-2 h-11"
+                      className="w-full gap-2 min-h-11"
                     >
                       <Send className="w-4 h-4" /> Enviar relato
                     </Button>
@@ -166,7 +166,7 @@ export class ErrorBoundary extends Component<Props, State> {
                 ) : (
                   <button
                     onClick={() => this.setState({ reportOpen: true })}
-                    className="inline-flex items-center gap-2 text-[11px] font-bold text-white/40 hover:text-white transition-colors"
+                    className="inline-flex min-h-11 items-center gap-2 px-3 text-xs font-bold text-secondary hover:text-foreground transition-colors"
                   >
                     <MessageSquareWarning className="w-4 h-4" />
                     Reportar problema
@@ -176,11 +176,11 @@ export class ErrorBoundary extends Component<Props, State> {
             )}
 
             {this.state.error && (
-              <details className="mt-8 text-left">
-                <summary className="text-[10px] text-white/20 font-mono cursor-pointer hover:text-white/40 transition-colors">
+              <details className="mt-6 text-left">
+                <summary className="inline-flex min-h-11 items-center text-[11px] text-dim font-mono cursor-pointer hover:text-secondary transition-colors">
                   Detalhes técnicos
                 </summary>
-                <pre className="mt-2 p-3 rounded-xl bg-white/[0.02] border border-white/5 text-[10px] text-red-400/60 font-mono whitespace-pre-wrap break-all">
+                <pre className="mt-2 p-3 rounded-xl bg-surface-card border border-border text-[11px] text-red-600 dark:text-red-400 font-mono whitespace-pre-wrap break-all">
                   {this.state.error.message}
                 </pre>
               </details>

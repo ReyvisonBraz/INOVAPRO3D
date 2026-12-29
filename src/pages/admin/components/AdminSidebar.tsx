@@ -4,6 +4,7 @@ import { BrandMark } from "../../../components/brand/BrandLogo";
 import { cn } from "../../../lib/utils";
 import type { AdminTabId } from "../adminConfig";
 import { useAuth } from "../../../contexts/AuthContext";
+import { useBodyScrollLock } from "../../../hooks/useBodyScrollLock";
 
 const MENU_GROUPS = [
   {
@@ -126,6 +127,7 @@ export function AdminSidebar({
 }: AdminSidebarProps) {
   const { user } = useAuth();
   const avatarLetter = (user?.displayName || user?.email || "A")[0].toUpperCase();
+  useBodyScrollLock(isOpen);
 
   return (
     <aside
@@ -146,10 +148,10 @@ export function AdminSidebar({
         </Link>
         <button
           onClick={onClose}
-          className="rounded-lg p-1.5 text-white/75 hover:bg-white/5 hover:text-white lg:hidden"
+          className="grid h-11 w-11 place-items-center rounded-xl text-white/75 hover:bg-white/5 hover:text-white lg:hidden"
           aria-label="Fechar menu"
         >
-          <X className="h-4 w-4" />
+          <X className="h-5 w-5" />
         </button>
       </div>
 

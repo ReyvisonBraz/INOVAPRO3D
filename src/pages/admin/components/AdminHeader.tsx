@@ -45,10 +45,10 @@ export function AdminHeader({
         <div className="flex min-w-0 items-center gap-3">
           <button
             onClick={onOpenSidebar}
-            className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[0.035] text-white/75 transition hover:bg-white/[0.07] hover:text-white lg:hidden"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/[0.035] text-white/80 transition hover:bg-white/[0.07] hover:text-white lg:hidden"
             aria-label="Abrir menu"
           >
-            <Menu className="h-4 w-4" />
+            <Menu className="h-5 w-5" />
           </button>
           <div className="min-w-0">
             <h1 className="truncate text-sm font-semibold text-white sm:text-[15px]">

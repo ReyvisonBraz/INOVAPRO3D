@@ -49,7 +49,7 @@ export default function CookieConsent() {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 40 }}
           transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-          className="fixed inset-x-3 bottom-3 z-[150] mx-auto max-w-2xl rounded-2xl border border-border bg-surface-card p-4 text-foreground shadow-2xl sm:p-5"
+          className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-[70] mx-auto max-w-2xl rounded-2xl border border-border bg-surface-card p-4 text-foreground shadow-2xl md:bottom-4 sm:p-5"
           role="dialog"
           aria-label="Aviso de cookies"
         >
@@ -70,7 +70,7 @@ export default function CookieConsent() {
                 .
               </p>
             </div>
-            <div className="flex shrink-0 gap-2 sm:ml-auto">
+            <div className="grid shrink-0 grid-cols-2 gap-2 sm:ml-auto sm:flex">
               <button
                 type="button"
                 onClick={reject}

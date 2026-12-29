@@ -314,7 +314,7 @@ function FilamentCalculatorContent({
         />
       )}
       <div
-        className={`maker-screen relative overflow-hidden bg-[#07080d] px-4 pb-32 text-white sm:px-6 xl:pb-8 lg:px-8 ${embedded ? "min-h-full pt-5 sm:pt-6" : "min-h-screen pt-8"}`}
+        className={`maker-screen relative overflow-hidden bg-[#07080d] px-4 pb-36 text-white sm:px-6 xl:pb-8 lg:px-8 ${embedded ? "min-h-full pt-5 sm:pt-6" : "min-h-screen pt-8"}`}
       >
         <div className="relative z-10 mx-auto max-w-7xl">
           <CalculatorHeader

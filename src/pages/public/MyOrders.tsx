@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   AlertCircle,
   ChevronRight,
+  Copy,
   Printer,
   History,
   Truck,
@@ -305,20 +306,25 @@ export default function MyOrders() {
                         Este pedido foi cancelado. Caso precise de ajuda, fale com nossa equipe.
                       </div>
                     ) : (
-                      <div className="relative px-2">
-                        <div className="absolute left-5 right-5 top-3 h-0.5 bg-border-strong" />
-                        <div
-                          className="absolute left-5 top-3 h-0.5 bg-primary transition-all duration-500"
-                          style={{ width: `calc(${progressPct}% * 0.92)` }}
-                        />
-                        <div className="relative flex justify-between">
+                      <>
+                        {/* Mobile vertical timeline */}
+                        <ol className="space-y-3 sm:hidden">
                           {PROGRESS_STEPS.map((step, i) => {
                             const done = i < currentStep;
                             const active = i === currentStep;
+                            const isLast = i === PROGRESS_STEPS.length - 1;
                             return (
-                              <div key={step.label} className="flex flex-col items-center gap-2">
-                                <div
-                                  className={`flex h-6 w-6 items-center justify-center rounded-full border-2 ${
+                              <li key={step.label} className="relative flex items-center gap-3">
+                                {!isLast && (
+                                  <span
+                                    aria-hidden="true"
+                                    className={`absolute left-3 top-6 h-[calc(100%+0.75rem)] w-0.5 -translate-x-1/2 ${
+                                      done ? "bg-primary" : "bg-border-strong"
+                                    }`}
+                                  />
+                                )}
+                                <span
+                                  className={`relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 ${
                                     done
                                       ? "border-primary bg-primary"
                                       : active
@@ -331,50 +337,109 @@ export default function MyOrders() {
                                   ) : active ? (
                                     <span className="h-2 w-2 rounded-full bg-primary" />
                                   ) : null}
-                                </div>
+                                </span>
                                 <span
-                                  className={`text-center text-xs font-medium ${
-                                    done || active ? "text-foreground" : "text-dim"
+                                  className={`text-sm ${
+                                    active
+                                      ? "font-bold text-primary"
+                                      : done
+                                        ? "font-semibold text-foreground"
+                                        : "font-medium text-dim"
                                   }`}
                                 >
                                   {step.label}
                                 </span>
-                              </div>
+                              </li>
                             );
                           })}
+                        </ol>
+
+                        {/* Desktop / Tablet horizontal timeline */}
+                        <div className="relative hidden px-2 sm:block">
+                          <div className="absolute left-5 right-5 top-3 h-0.5 bg-border-strong" />
+                          <div
+                            className="absolute left-5 top-3 h-0.5 bg-primary transition-all duration-500"
+                            style={{ width: `calc(${progressPct}% * 0.92)` }}
+                          />
+                          <div className="relative grid grid-cols-5">
+                            {PROGRESS_STEPS.map((step, i) => {
+                              const done = i < currentStep;
+                              const active = i === currentStep;
+                              return (
+                                <div key={step.label} className="flex flex-col items-center gap-2">
+                                  <div
+                                    className={`flex h-6 w-6 items-center justify-center rounded-full border-2 ${
+                                      done
+                                        ? "border-primary bg-primary"
+                                        : active
+                                          ? "border-primary bg-surface-card"
+                                          : "border-border-strong bg-surface-card"
+                                    }`}
+                                  >
+                                    {done ? (
+                                      <CheckCircle2 className="h-3.5 w-3.5 text-white" />
+                                    ) : active ? (
+                                      <span className="h-2 w-2 rounded-full bg-primary" />
+                                    ) : null}
+                                  </div>
+                                  <span
+                                    className={`text-center text-xs font-medium ${
+                                      done || active ? "text-foreground" : "text-dim"
+                                    }`}
+                                  >
+                                    {step.label}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
                         </div>
-                      </div>
+                      </>
                     )}
                   </div>
 
                   {order.trackingCode &&
                     order.status !== "PENDING_PAYMENT" &&
                     order.status !== "CANCELED" && (
-                      <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border bg-surface p-4">
-                        <div className="flex items-center gap-3">
-                          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                      <div className="mt-6 flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
                             <Truck className="h-5 w-5" />
                           </div>
-                          <div>
+                          <div className="min-w-0">
                             <p className="text-xs font-medium text-dim">Código de rastreio</p>
-                            <p className="font-mono text-sm font-bold text-foreground">
+                            <p className="truncate font-mono text-sm font-bold text-foreground">
                               {order.trackingCode}
                             </p>
                           </div>
                         </div>
-                        <Button
-                          variant="outline"
-                          className="min-h-11 gap-2 text-xs font-semibold"
-                          onClick={() =>
-                            window.open(
-                              "https://rastreamento.correios.com.br/app/index.php",
-                              "_blank",
-                              "noopener,noreferrer",
-                            )
-                          }
-                        >
-                          Acompanhar envio <ChevronRight className="h-4 w-4" />
-                        </Button>
+                        <div className="flex gap-2">
+                          <Button
+                            variant="outline"
+                            className="min-h-11 flex-1 gap-1.5 text-xs font-semibold sm:flex-none"
+                            onClick={() => {
+                              void navigator.clipboard
+                                ?.writeText(order.trackingCode || "")
+                                .then(() => toast.success("Código de rastreio copiado!"))
+                                .catch(() => toast.error("Não foi possível copiar o código."));
+                            }}
+                          >
+                            <Copy className="h-3.5 w-3.5" /> Copiar
+                          </Button>
+                          <Button
+                            variant="outline"
+                            className="min-h-11 flex-1 gap-1.5 text-xs font-semibold sm:flex-none"
+                            onClick={() =>
+                              window.open(
+                                "https://rastreamento.correios.com.br/app/index.php",
+                                "_blank",
+                                "noopener,noreferrer",
+                              )
+                            }
+                          >
+                            Rastrear <ChevronRight className="h-4 w-4" />
+                          </Button>
+                        </div>
                       </div>
                     )}
                 </article>

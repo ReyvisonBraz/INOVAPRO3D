@@ -38,6 +38,7 @@ import {
 } from "../../lib/filamentCatalog";
 import { ErrorBoundary } from "../../components/layout/ErrorBoundary";
 import { Button } from "../../components/ui/Button";
+import { ResponsiveSheet } from "../../components/ui/ResponsiveSheet";
 import { useCart } from "../../contexts/CartContext";
 import { toast } from "sonner";
 import type { Product } from "../../types/domain";
@@ -334,11 +335,11 @@ export default function ProductDetail() {
         </button>
       </nav>
 
-      <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-2 lg:gap-12">
+      <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-12 md:gap-8 lg:gap-12">
         {/* ÁREA DE MÍDIA */}
-        <div className="space-y-4 lg:sticky lg:top-24">
+        <div className="space-y-4 md:col-span-6 md:sticky md:top-24">
           <div
-            className={`relative aspect-[4/3] w-full overflow-hidden rounded-3xl border border-border bg-surface-card select-none lg:aspect-square ${
+            className={`relative aspect-[4/3] w-full overflow-hidden rounded-3xl border border-border bg-surface-card select-none md:aspect-square ${
               typeof activeMediaTab === "number" && activePhotoSrc && !activePhotoFailed
                 ? "cursor-zoom-in"
                 : ""
@@ -422,7 +423,7 @@ export default function ProductDetail() {
                     event.stopPropagation();
                     setActiveMediaTab(Math.max(0, activeMediaTab - 1));
                   }}
-                  className="absolute left-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-slate-950/65 text-white backdrop-blur-xs transition-opacity hover:bg-slate-950/85 disabled:opacity-0"
+                  className="hidden sm:flex absolute left-3 top-1/2 h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-slate-950/65 text-white backdrop-blur-xs transition-opacity hover:bg-slate-950/85 disabled:opacity-0"
                 >
                   <ChevronLeft className="h-5 w-5" />
                 </button>
@@ -434,10 +435,28 @@ export default function ProductDetail() {
                     event.stopPropagation();
                     setActiveMediaTab(Math.min(productImages.length - 1, activeMediaTab + 1));
                   }}
-                  className="absolute right-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-slate-950/65 text-white backdrop-blur-xs transition-opacity hover:bg-slate-950/85 disabled:opacity-0"
+                  className="hidden sm:flex absolute right-3 top-1/2 h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-slate-950/65 text-white backdrop-blur-xs transition-opacity hover:bg-slate-950/85 disabled:opacity-0"
                 >
                   <ChevronRight className="h-5 w-5" />
                 </button>
+
+                {/* Contador mobile + bolinhas indicadoras */}
+                <span className="pointer-events-none absolute bottom-3 left-3 rounded-full bg-slate-950/75 px-2.5 py-1 font-mono text-xs font-semibold text-white backdrop-blur-xs sm:hidden">
+                  {activeMediaTab + 1} / {productImages.length}
+                </span>
+                <div
+                  className="pointer-events-none absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-slate-950/55 px-2.5 py-1.5 backdrop-blur-xs"
+                  aria-hidden="true"
+                >
+                  {productImages.slice(0, 7).map((_, idx) => (
+                    <span
+                      key={idx}
+                      className={`h-1.5 rounded-full transition-all ${
+                        idx === activeMediaTab ? "w-4 bg-white" : "w-1.5 bg-white/45"
+                      }`}
+                    />
+                  ))}
+                </div>
               </>
             )}
 
@@ -504,7 +523,7 @@ export default function ProductDetail() {
         </div>
 
         {/* INFORMAÇÕES E COMPRA */}
-        <div className="space-y-5">
+        <div className="space-y-5 md:col-span-6">
           <div>
             <div className="mb-3 flex flex-wrap items-center gap-2">
               {product.category && (
@@ -680,7 +699,7 @@ export default function ProductDetail() {
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={() => setShowShareMenu(false)}
-                        className="flex min-h-10 items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-foreground hover:bg-surface-elevated"
+                        className="flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-foreground hover:bg-surface-elevated"
                       >
                         <MessageCircle className="h-4 w-4 text-buy" />
                         <span>WhatsApp</span>
@@ -691,7 +710,7 @@ export default function ProductDetail() {
                           void handleCopyLink();
                           setShowShareMenu(false);
                         }}
-                        className="flex min-h-10 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-foreground hover:bg-surface-elevated"
+                        className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-foreground hover:bg-surface-elevated"
                       >
                         {linkCopied ? (
                           <Check className="h-4 w-4 text-buy" />
@@ -763,7 +782,7 @@ export default function ProductDetail() {
             </div>
             <Link
               to={`/catalogo?categoria=${categoryNameToSlug(product.category)}`}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:text-primary-dark"
+              className="inline-flex min-h-11 items-center gap-1 px-1 text-xs font-semibold text-primary hover:text-primary-dark"
             >
               Ver todos <ChevronRight className="h-4 w-4" />
             </Link>
@@ -804,80 +823,46 @@ export default function ProductDetail() {
         </section>
       )}
 
-      {/* Modal adicionado ao carrinho */}
-      <AnimatePresence>
-        {showAddedModal && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="fixed inset-0 z-[120] bg-slate-950/60 backdrop-blur-xs"
+      {/* Modal adicionado ao carrinho (bottom-sheet no mobile) */}
+      <ResponsiveSheet
+        open={showAddedModal}
+        onClose={() => setShowAddedModal(false)}
+        title="Produto no carrinho"
+        subtitle="Finalize agora ou continue escolhendo outras peças."
+        titleId="added-modal-title"
+        closeLabel="Fechar"
+        icon={<CheckCircle2 className="h-6 w-6 text-buy" />}
+        footer={
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-12"
               onClick={() => setShowAddedModal(false)}
-            />
-            <motion.div
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="added-modal-title"
-              initial={{ opacity: 0, y: 20, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 20, scale: 0.97 }}
-              className="fixed inset-x-4 top-1/2 z-[121] mx-auto max-w-md -translate-y-1/2 rounded-3xl border border-border bg-surface-card p-6 text-foreground shadow-2xl sm:p-7"
             >
-              <button
-                type="button"
-                onClick={() => setShowAddedModal(false)}
-                className="absolute right-4 top-4 flex h-11 w-11 items-center justify-center rounded-xl text-dim hover:bg-surface-elevated hover:text-foreground"
-                aria-label="Fechar"
-              >
-                <X className="h-5 w-5" />
-              </button>
-
-              <div className="mb-5 flex items-start gap-3.5 pr-10">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-buy/12 text-buy">
-                  <CheckCircle2 className="h-6 w-6" />
-                </div>
-                <div>
-                  <h2 id="added-modal-title" className="font-display text-lg font-bold">
-                    Produto no carrinho
-                  </h2>
-                  <p className="mt-1 text-xs leading-relaxed text-secondary">
-                    Finalize seu pedido agora ou continue escolhendo outras peças.
-                  </p>
-                </div>
-              </div>
-
-              <div className="mb-5 rounded-2xl border border-border bg-surface p-4">
-                <p className="text-sm font-semibold text-foreground">{product.name}</p>
-                <p className="mt-1 text-xs text-dim">
-                  {selectionSummary} · Qtd. {quantity}
-                </p>
-                <p className="mt-2 font-mono text-lg font-bold text-primary">
-                  {formatBRL(totalPrice)}
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="min-h-12"
-                  onClick={() => setShowAddedModal(false)}
-                >
-                  Continuar vendo
-                </Button>
-                <Button
-                  type="button"
-                  className="min-h-12 gap-2"
-                  onClick={() => navigate("/checkout")}
-                >
-                  Finalizar pedido <ArrowRight className="h-4 w-4" />
-                </Button>
-              </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+              Continuar vendo
+            </Button>
+            <Button type="button" className="min-h-12 gap-2" onClick={() => navigate("/checkout")}>
+              Finalizar pedido <ArrowRight className="h-4 w-4" />
+            </Button>
+          </div>
+        }
+      >
+        <div className="rounded-2xl border border-border bg-surface p-4">
+          <p className="text-sm font-semibold text-foreground">{product.name}</p>
+          <p className="mt-1 flex items-center gap-1.5 text-xs text-dim">
+            <span
+              className="inline-block h-2.5 w-2.5 shrink-0 rounded-full border border-border-strong"
+              style={{ backgroundColor: selectedColor.hex }}
+              aria-hidden="true"
+            />
+            <span className="truncate">
+              {selectionSummary} · Qtd. {quantity}
+            </span>
+          </p>
+          <p className="mt-2 font-mono text-lg font-bold text-primary">{formatBRL(totalPrice)}</p>
+        </div>
+      </ResponsiveSheet>
 
       {/* Galeria ampliada */}
       <AnimatePresence>
@@ -997,9 +982,9 @@ export default function ProductDetail() {
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 72, opacity: 0 }}
             transition={{ type: "spring", stiffness: 340, damping: 32 }}
-            className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-surface-card pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-4px_20px_rgba(15,23,42,0.08)]"
+            className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-surface-card pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-4px_20px_rgba(15,23,42,0.08)] lg:hidden"
           >
-            <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 pt-3">
+            <div className="mx-auto flex max-w-3xl items-center gap-2.5 px-4 pt-3">
               {productImages[0] && (
                 <img
                   src={productImages[0]}
@@ -1012,7 +997,14 @@ export default function ProductDetail() {
                 />
               )}
               <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-semibold text-foreground">{product.name}</p>
+                <p className="flex items-center gap-1.5 truncate text-xs font-semibold text-foreground">
+                  <span
+                    className="inline-block h-2.5 w-2.5 shrink-0 rounded-full border border-border-strong"
+                    style={{ backgroundColor: selectedColor.hex }}
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">{selectionSummary}</span>
+                </p>
                 {hasPrice ? (
                   <p className="truncate font-mono text-sm font-bold text-foreground">
                     {formatBRL(totalPrice)}
@@ -1026,10 +1018,21 @@ export default function ProductDetail() {
                   <p className="text-xs font-medium text-secondary">Sob encomenda</p>
                 )}
               </div>
+              {!outOfStock && hasPrice && (
+                <button
+                  type="button"
+                  onClick={handleAddToCart}
+                  aria-label="Adicionar ao carrinho"
+                  title="Adicionar ao carrinho"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border-strong bg-surface text-foreground transition-colors hover:bg-surface-elevated"
+                >
+                  <ShoppingCart className="h-4 w-4" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleBuyNow}
-                className="flex min-h-11 shrink-0 items-center gap-2 rounded-xl bg-buy px-5 text-xs font-semibold text-white transition-colors hover:bg-buy-dark"
+                className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-buy px-4 text-xs font-semibold text-white transition-colors hover:bg-buy-dark"
               >
                 {outOfStock || !hasPrice ? (
                   <MessageCircle className="h-4 w-4" />

@@ -61,6 +61,7 @@ const AdminProductsPanel = memo(function AdminProductsPanel({
   const [filterCategory, setFilterCategory] = useState<string>("ALL");
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [isMoveMenuOpen, setIsMoveMenuOpen] = useState(false);
 
   // O filtro por categoria inclui as subcategorias — clicar em QUADROS mostra
   // tambem o que esta em QUADROS › ABSTRATOS.
@@ -93,6 +94,7 @@ const AdminProductsPanel = memo(function AdminProductsPanel({
   const clearSelection = useCallback(() => {
     setSelectedIds(new Set());
     setSelectMode(false);
+    setIsMoveMenuOpen(false);
   }, []);
 
   const handleBatchMove = useCallback(
@@ -174,21 +176,37 @@ const AdminProductsPanel = memo(function AdminProductsPanel({
             </div>
             <div className="flex items-center gap-2 flex-wrap">
               {/* Move to category dropdown */}
-              <div className="relative group/move">
-                <button className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white/[0.04] border border-white/10 text-[10px] font-black uppercase tracking-widest text-dim hover:text-white transition-all">
-                  <MoveRight className="w-3 h-3" /> Mover para
+              <div className="relative">
+                <button
+                  type="button"
+                  aria-expanded={isMoveMenuOpen}
+                  onClick={() => setIsMoveMenuOpen((prev) => !prev)}
+                  className="flex min-h-10 items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.06] px-3 text-xs font-semibold text-white/80 transition hover:bg-white/[0.1] hover:text-white"
+                >
+                  <MoveRight className="h-3.5 w-3.5" /> Mover para
                 </button>
-                <div className="absolute top-full left-0 mt-1 w-48 bg-[#0A0A0F] border border-white/10 rounded-xl p-1.5 shadow-2xl opacity-0 invisible group-hover/move:opacity-100 group-hover/move:visible transition-all z-50 max-h-64 overflow-y-auto no-scrollbar">
-                  {categories.map((cat) => (
+                {isMoveMenuOpen && (
+                  <>
                     <button
-                      key={cat.id}
-                      onClick={() => handleBatchMove(cat.id)}
-                      className="w-full text-left px-3 py-2 rounded-lg text-[11px] font-bold text-dim hover:text-white hover:bg-white/5 uppercase transition-colors"
-                    >
-                      {categoryPathLabel(categories, cat.id)}
-                    </button>
-                  ))}
-                </div>
+                      type="button"
+                      aria-label="Fechar menu de categorias"
+                      onClick={() => setIsMoveMenuOpen(false)}
+                      className="fixed inset-0 z-40 cursor-default"
+                    />
+                    <div className="absolute left-0 top-full z-50 mt-1.5 max-h-64 w-56 overflow-y-auto rounded-xl border border-white/12 bg-[#0A0E16] p-1.5 shadow-2xl no-scrollbar">
+                      {categories.map((cat) => (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => handleBatchMove(cat.id)}
+                          className="min-h-10 w-full rounded-lg px-3 py-2 text-left text-xs font-semibold text-white/80 transition-colors hover:bg-white/10 hover:text-white"
+                        >
+                          {categoryPathLabel(categories, cat.id)}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
               </div>
               <button
                 onClick={handleBatchDelete}

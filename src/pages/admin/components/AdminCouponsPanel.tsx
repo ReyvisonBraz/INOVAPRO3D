@@ -1,8 +1,10 @@
-import { AnimatePresence, motion } from "framer-motion";
-import { Plus, Tag, Trash2, ToggleLeft, ToggleRight, X } from "lucide-react";
+import type { ChangeEvent, FormEvent, ReactNode } from "react";
+import { Plus, Tag, Trash2, ToggleLeft, ToggleRight } from "lucide-react";
+import { Button } from "../../../components/ui/Button";
 import type { Coupon } from "../../../types/domain";
 import type { NewCouponForm } from "../hooks/useCouponAdmin";
 import { toJsDate } from "../../../lib/utils";
+import { AdminModal } from "./AdminModal";
 
 interface Props {
   coupons: Coupon[];
@@ -16,19 +18,16 @@ interface Props {
   onClose: () => void;
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="space-y-1.5">
-      <label className="text-[10px] font-black uppercase tracking-widest text-white/30 px-1">
-        {label}
-      </label>
+      <label className="block text-xs font-semibold text-white/80">{label}</label>
       {children}
     </div>
   );
 }
 
-const inputCls =
-  "w-full bg-white/[0.04] border border-white/8 rounded-xl px-3 py-2.5 text-sm focus:border-primary outline-none transition-all placeholder:text-white/20";
+const inputCls = "admin-input min-h-11 w-full";
 
 export function AdminCouponsPanel({
   coupons,
@@ -41,196 +40,205 @@ export function AdminCouponsPanel({
   onDelete,
   onClose,
 }: Props) {
-  const set =
-    (k: keyof NewCouponForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-      setForm({ ...form, [k]: e.target.value });
+  const set = (k: keyof NewCouponForm) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+    setForm({ ...form, [k]: e.target.value });
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    onCreate();
+  };
 
   return (
-    <div className="space-y-8">
-      <div className="flex items-center justify-between">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-display font-black uppercase tracking-tight">Cupons</h2>
-          <p className="text-white/30 text-xs mt-1">{coupons.length} cupom(ns) cadastrado(s)</p>
+          <h2 className="font-display text-2xl font-bold tracking-tight text-white">Cupons</h2>
+          <p className="mt-1 text-xs text-white/55">{coupons.length} cupom(ns) cadastrado(s)</p>
         </div>
-        <button
-          onClick={onOpen}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary text-white text-[11px] font-black uppercase tracking-wider hover:bg-primary/80 transition-colors"
-        >
-          <Plus className="w-3.5 h-3.5" /> Novo Cupom
-        </button>
+        <Button onClick={onOpen} className="min-h-11 rounded-xl px-4 text-xs font-semibold">
+          <Plus className="h-4 w-4" /> Novo cupom
+        </Button>
       </div>
 
-      {/* Form */}
-      <AnimatePresence>
-        {isAdding && (
-          <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            className="rounded-3xl bg-white/[0.03] border border-white/8 p-6 space-y-5"
-          >
-            <div className="flex items-center justify-between mb-2">
-              <p className="text-xs font-black uppercase tracking-widest text-primary">
-                Novo Cupom
-              </p>
-              <button
-                onClick={onClose}
-                className="p-1.5 hover:bg-white/10 rounded-lg text-white/30 hover:text-white transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Field label="Código *">
-                <input
-                  className={`${inputCls} font-mono uppercase`}
-                  placeholder="EX: PROMO10"
-                  value={form.code}
-                  onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
-                />
-              </Field>
-              <Field label="Tipo *">
-                <select className={inputCls} value={form.type} onChange={set("type")}>
-                  <option value="percentage">Percentual (%)</option>
-                  <option value="fixed">Valor fixo (R$)</option>
-                </select>
-              </Field>
-              <Field label={form.type === "percentage" ? "Desconto (%) *" : "Desconto (R$) *"}>
-                <input
-                  type="number"
-                  min={0}
-                  max={form.type === "percentage" ? 100 : undefined}
-                  className={inputCls}
-                  placeholder={form.type === "percentage" ? "10" : "15.00"}
-                  value={form.value}
-                  onChange={set("value")}
-                />
-              </Field>
-              <Field label="Valor mínimo do pedido (R$)">
-                <input
-                  type="number"
-                  min={0}
-                  className={inputCls}
-                  placeholder="50.00"
-                  value={form.minOrderValue}
-                  onChange={set("minOrderValue")}
-                />
-              </Field>
-              <Field label="Máximo de usos (vazio = ilimitado)">
-                <input
-                  type="number"
-                  min={1}
-                  className={inputCls}
-                  placeholder="100"
-                  value={form.maxUses}
-                  onChange={set("maxUses")}
-                />
-              </Field>
-              <Field label="Expira em">
-                <input
-                  type="date"
-                  className={inputCls}
-                  value={form.expiresAt}
-                  onChange={set("expiresAt")}
-                />
-              </Field>
-              <Field label="Descrição interna">
-                <input
-                  className={inputCls}
-                  placeholder="Campanha de verão..."
-                  value={form.description}
-                  onChange={set("description")}
-                />
-              </Field>
-            </div>
-
-            <div className="flex gap-3 pt-2">
-              <button
-                onClick={onClose}
-                className="px-4 py-2.5 rounded-xl border border-white/8 text-white/40 text-[11px] font-black uppercase tracking-wider hover:bg-white/5 transition-colors"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={onCreate}
-                className="flex-1 py-2.5 rounded-xl bg-primary text-white text-[11px] font-black uppercase tracking-wider hover:bg-primary/80 transition-colors"
-              >
-                Criar Cupom
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Modal Form */}
+      <AdminModal
+        open={isAdding}
+        onClose={onClose}
+        size="md"
+        eyebrow="Promoções"
+        title="Novo cupom"
+        description="Defina o código, regra de desconto e validade."
+        closeLabel="Fechar formulário de cupom"
+        footer={
+          <div className="flex flex-col-reverse justify-end gap-2 sm:flex-row">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              className="min-h-11 rounded-xl border-white/12 px-4 text-xs"
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              form="coupon-form"
+              className="min-h-11 rounded-xl px-5 text-xs font-semibold"
+            >
+              Criar cupom
+            </Button>
+          </div>
+        }
+      >
+        <form id="coupon-form" onSubmit={handleSubmit} className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Código *">
+              <input
+                required
+                className={`${inputCls} font-mono uppercase`}
+                placeholder="EX: PROMO10"
+                value={form.code}
+                onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
+              />
+            </Field>
+            <Field label="Tipo *">
+              <select className={inputCls} value={form.type} onChange={set("type")}>
+                <option value="percentage">Percentual (%)</option>
+                <option value="fixed">Valor fixo (R$)</option>
+              </select>
+            </Field>
+            <Field label={form.type === "percentage" ? "Desconto (%) *" : "Desconto (R$) *"}>
+              <input
+                required
+                type="number"
+                step="any"
+                min={0}
+                max={form.type === "percentage" ? 100 : undefined}
+                className={inputCls}
+                placeholder={form.type === "percentage" ? "10" : "15.00"}
+                value={form.value}
+                onChange={set("value")}
+              />
+            </Field>
+            <Field label="Pedido mínimo (R$)">
+              <input
+                type="number"
+                step="any"
+                min={0}
+                className={inputCls}
+                placeholder="50.00"
+                value={form.minOrderValue}
+                onChange={set("minOrderValue")}
+              />
+            </Field>
+            <Field label="Máximo de usos (opcional)">
+              <input
+                type="number"
+                step={1}
+                min={1}
+                className={inputCls}
+                placeholder="100"
+                value={form.maxUses}
+                onChange={set("maxUses")}
+              />
+            </Field>
+            <Field label="Expira em">
+              <input
+                type="date"
+                className={inputCls}
+                value={form.expiresAt}
+                onChange={set("expiresAt")}
+              />
+            </Field>
+          </div>
+          <Field label="Descrição interna">
+            <input
+              className={inputCls}
+              placeholder="Campanha de verão..."
+              value={form.description}
+              onChange={set("description")}
+            />
+          </Field>
+        </form>
+      </AdminModal>
 
       {/* List */}
       {coupons.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-24 text-center">
-          <Tag className="w-10 h-10 text-white/10 mb-4" />
-          <p className="text-white/30 text-sm font-medium">Nenhum cupom criado ainda.</p>
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 py-20 text-center">
+          <Tag className="mb-3 h-9 w-9 text-white/20" />
+          <p className="text-sm font-medium text-white/50">Nenhum cupom criado ainda.</p>
         </div>
       ) : (
         <div className="space-y-3">
           {coupons.map((c) => {
             const expiry = toJsDate(c.expiresAt);
-            const expired = expiry && expiry < new Date();
+            const expired = Boolean(expiry && expiry < new Date());
             return (
               <div
                 key={c.id}
-                className={`flex items-center gap-4 p-4 rounded-2xl border transition-all ${c.active && !expired ? "bg-white/[0.03] border-white/8" : "bg-white/[0.015] border-white/5 opacity-60"}`}
+                className={`flex flex-col gap-3 rounded-2xl border p-4 transition-all sm:flex-row sm:items-center ${
+                  c.active && !expired
+                    ? "border-white/10 bg-white/[0.03]"
+                    : "border-white/5 bg-white/[0.015] opacity-65"
+                }`}
               >
-                <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
-                  <Tag className="w-4 h-4 text-primary" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-mono font-black text-sm">{c.code}</span>
-                    <span className="text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full bg-primary/15 text-primary">
-                      {c.type === "percentage"
-                        ? `${c.value}%`
-                        : `R$ ${c.value.toFixed(2).replace(".", ",")}`}
-                    </span>
-                    {expired && (
-                      <span className="text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full bg-red-500/15 text-red-400">
-                        Expirado
-                      </span>
-                    )}
-                    {!c.active && !expired && (
-                      <span className="text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full bg-white/5 text-white/30">
-                        Inativo
-                      </span>
-                    )}
+                <div className="flex min-w-0 flex-1 items-center gap-3.5">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-blue-400/25 bg-blue-500/12">
+                    <Tag className="h-4 w-4 text-blue-300" />
                   </div>
-                  <div className="flex gap-4 mt-1 text-[10px] text-white/30 font-medium">
-                    {c.minOrderValue ? (
-                      <span>Mín. R$ {c.minOrderValue.toFixed(2).replace(".", ",")}</span>
-                    ) : null}
-                    <span>
-                      {c.usedCount ?? 0}
-                      {c.maxUses ? `/${c.maxUses}` : ""} usos
-                    </span>
-                    {expiry && <span>Expira {expiry.toLocaleDateString("pt-BR")}</span>}
-                    {c.description && <span className="truncate">{c.description}</span>}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-sm font-bold text-white">{c.code}</span>
+                      <span className="rounded-full bg-blue-500/15 px-2.5 py-0.5 text-xs font-semibold text-blue-200">
+                        {c.type === "percentage"
+                          ? `${c.value}%`
+                          : `R$ ${c.value.toFixed(2).replace(".", ",")}`}
+                      </span>
+                      {expired && (
+                        <span className="rounded-full bg-red-500/15 px-2.5 py-0.5 text-xs font-semibold text-red-300">
+                          Expirado
+                        </span>
+                      )}
+                      {!c.active && !expired && (
+                        <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-semibold text-white/60">
+                          Inativo
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-white/55">
+                      {c.minOrderValue ? (
+                        <span>Mín. R$ {c.minOrderValue.toFixed(2).replace(".", ",")}</span>
+                      ) : null}
+                      <span>
+                        {c.usedCount ?? 0}
+                        {c.maxUses ? `/${c.maxUses}` : ""} usos
+                      </span>
+                      {expiry && <span>Expira {expiry.toLocaleDateString("pt-BR")}</span>}
+                      {c.description && <span className="truncate">{c.description}</span>}
+                    </div>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex shrink-0 items-center justify-end gap-2">
                   <button
+                    type="button"
                     onClick={() => onToggle(c)}
                     title={c.active ? "Desativar" : "Ativar"}
-                    className="p-2 rounded-xl hover:bg-white/5 text-white/30 hover:text-primary transition-colors"
+                    aria-label={c.active ? `Desativar ${c.code}` : `Ativar ${c.code}`}
+                    className="grid h-10 w-10 place-items-center rounded-xl border border-white/10 text-white/60 transition hover:bg-white/[0.08] hover:text-white"
                   >
                     {c.active ? (
-                      <ToggleRight className="w-5 h-5 text-primary" />
+                      <ToggleRight className="h-5 w-5 text-blue-400" />
                     ) : (
-                      <ToggleLeft className="w-5 h-5" />
+                      <ToggleLeft className="h-5 w-5" />
                     )}
                   </button>
                   <button
+                    type="button"
                     onClick={() => onDelete(c.id)}
                     title="Excluir"
-                    className="p-2 rounded-xl hover:bg-red-500/10 text-white/20 hover:text-red-400 transition-colors"
+                    aria-label={`Excluir ${c.code}`}
+                    className="grid h-10 w-10 place-items-center rounded-xl border border-white/10 text-white/55 transition hover:border-red-400/30 hover:bg-red-500/15 hover:text-red-300"
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <Trash2 className="h-4 w-4" />
                   </button>
                 </div>
               </div>

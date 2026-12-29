@@ -1,6 +1,7 @@
 import React from "react";
 import { motion } from "framer-motion";
 import type { Variants } from "framer-motion";
+import { EASE_STUDIO } from "../../lib/motion";
 import { cn } from "../../lib/utils";
 
 /**
@@ -31,7 +32,7 @@ export function Reveal({
   className,
   direction = "up",
   delay = 0,
-  distance = 28,
+  distance = 16,
   once = true,
 }: {
   children: React.ReactNode;
@@ -46,8 +47,8 @@ export function Reveal({
       className={className}
       initial={{ opacity: 0, ...offset(direction, distance) }}
       whileInView={{ opacity: 1, x: 0, y: 0 }}
-      viewport={{ once, margin: "-80px" }}
-      transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1], delay }}
+      viewport={{ once, margin: "-32px" }}
+      transition={{ duration: 0.42, ease: EASE_STUDIO, delay }}
     >
       {children}
     </motion.div>
@@ -58,7 +59,7 @@ export function Reveal({
 export function RevealGroup({
   children,
   className,
-  stagger = 0.08,
+  stagger = 0.05,
   once = true,
 }: {
   children: React.ReactNode;
@@ -76,7 +77,7 @@ export function RevealGroup({
       variants={container}
       initial="hidden"
       whileInView="show"
-      viewport={{ once, margin: "-60px" }}
+      viewport={{ once, margin: "-32px" }}
     >
       {children}
     </motion.div>
@@ -84,8 +85,8 @@ export function RevealGroup({
 }
 
 const itemVariants: Variants = {
-  hidden: { opacity: 0, y: 24 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.6, ease: [0.16, 1, 0.3, 1] } },
+  hidden: { opacity: 0, y: 14 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.36, ease: EASE_STUDIO } },
 };
 
 /** Filho de <RevealGroup> — anima conforme a cascata do pai. */
@@ -112,7 +113,7 @@ export function RevealText({
   className,
   highlightFrom,
   as: Tag = "h2",
-  stagger = 0.06,
+  stagger = 0.045,
 }: {
   text: string;
   className?: string;
@@ -128,7 +129,7 @@ export function RevealText({
       className={cn("flex flex-wrap", className)}
       initial="hidden"
       whileInView="show"
-      viewport={{ once: true, margin: "-60px" }}
+      viewport={{ once: true, margin: "-32px" }}
       variants={{ hidden: {}, show: { transition: { staggerChildren: stagger } } }}
     >
       {words.map((word, i) => (
@@ -139,8 +140,8 @@ export function RevealText({
               highlightFrom !== undefined && i >= highlightFrom && "brand-gradient-text",
             )}
             variants={{
-              hidden: { y: "110%", opacity: 0 },
-              show: { y: "0%", opacity: 1, transition: { duration: 0.6, ease: [0.16, 1, 0.3, 1] } },
+              hidden: { y: "105%", opacity: 0 },
+              show: { y: "0%", opacity: 1, transition: { duration: 0.42, ease: EASE_STUDIO } },
             }}
           >
             {word}

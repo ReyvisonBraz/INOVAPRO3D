@@ -20,6 +20,8 @@ import {
 import { PageSEO } from "../../components/seo/PageSEO";
 import { LocationModal } from "../../components/ui/LocationModal";
 import { ProductCard } from "../../components/ui/ProductCard";
+import { ProductCardSkeleton } from "../../components/ui/ProductCardSkeleton";
+import { Reveal } from "../../components/ui/Reveal";
 import { useCart } from "../../contexts/CartContext";
 import { useFirestoreCollection } from "../../hooks/useFirestoreCollection";
 import { categorySlug } from "../../lib/categoryTree";
@@ -172,6 +174,7 @@ export default function Home() {
       });
   }, [categoriesData, products]);
 
+  const heroTouchXRef = useRef<number | null>(null);
   const featuredProducts = useMemo(() => products.slice(0, 8), [products]);
 
   useEffect(() => {
@@ -285,10 +288,29 @@ export default function Home() {
             </div>
           </div>
 
-          {/* Coluna direita — Vitrine real com controles manuais */}
+          {/* Coluna direita — Vitrine real com controles manuais e swipe */}
           <div className="lg:col-span-5">
             <div className="overflow-hidden rounded-3xl border border-border bg-surface-card shadow-sm">
-              <div className="relative aspect-[4/3] w-full overflow-hidden bg-surface-elevated">
+              <div
+                className="relative aspect-[4/3] w-full touch-pan-y overflow-hidden bg-surface-elevated"
+                onTouchStart={(e) => {
+                  heroTouchXRef.current = e.touches[0]?.clientX ?? null;
+                }}
+                onTouchEnd={(e) => {
+                  const startX = heroTouchXRef.current;
+                  const endX = e.changedTouches[0]?.clientX;
+                  heroTouchXRef.current = null;
+                  if (startX === null || endX === undefined || heroSlides.length <= 1) return;
+                  const delta = endX - startX;
+                  if (Math.abs(delta) > 44) {
+                    setActiveSlideIndex((curr) =>
+                      delta < 0
+                        ? (curr + 1) % heroSlides.length
+                        : (curr - 1 + heroSlides.length) % heroSlides.length,
+                    );
+                  }
+                }}
+              >
                 {activeSlide && !failedHeroImgs[activeSlide.image] ? (
                   <img
                     src={activeSlide.image}
@@ -302,7 +324,7 @@ export default function Home() {
                       setFailedHeroImgs((prev) => ({ ...prev, [activeSlide.image]: true }))
                     }
                     onClick={() => setLightboxIndex(safeSlideIndex)}
-                    className="h-full w-full cursor-zoom-in object-cover transition-transform duration-300 hover:scale-[1.02]"
+                    className="h-full w-full cursor-zoom-in object-cover transition-transform duration-300 [@media(hover:hover)_and_(pointer:fine)]:hover:scale-[1.02]"
                   />
                 ) : (
                   <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-dim">
@@ -321,7 +343,7 @@ export default function Home() {
                 </button>
 
                 {heroSlides.length > 1 && (
-                  <div className="absolute inset-x-3 top-1/2 flex -translate-y-1/2 items-center justify-between pointer-events-none">
+                  <div className="pointer-events-none absolute inset-x-3 top-1/2 hidden -translate-y-1/2 items-center justify-between sm:flex">
                     <button
                       type="button"
                       aria-label="Foto anterior"
@@ -344,6 +366,12 @@ export default function Home() {
                     </button>
                   </div>
                 )}
+
+                {heroSlides.length > 1 && (
+                  <span className="pointer-events-none absolute bottom-3 left-3 rounded-full bg-slate-950/70 px-2.5 py-1 font-mono text-xs font-semibold text-white backdrop-blur-xs sm:hidden">
+                    {safeSlideIndex + 1} / {heroSlides.length}
+                  </span>
+                )}
               </div>
 
               <div className="space-y-3 p-4">
@@ -356,14 +384,14 @@ export default function Home() {
                   </div>
                   <Link
                     to={activeSlide?.href || "/catalogo"}
-                    className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg bg-surface-elevated px-3 text-xs font-semibold text-foreground transition-colors hover:text-primary"
+                    className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-xl bg-surface-elevated px-3.5 text-xs font-semibold text-foreground transition-colors hover:text-primary"
                   >
                     Ver
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                 </div>
 
-                <div className="flex gap-2 overflow-x-auto pb-0.5">
+                <div className="flex gap-2 overflow-x-auto pb-0.5 no-scrollbar">
                   {heroSlides.map((slide, idx) => (
                     <button
                       key={slide.id}
@@ -396,143 +424,140 @@ export default function Home() {
       </section>
 
       {/* ─── CATEGORIAS ────────────────────────────────────────────────── */}
-      <section ref={catalogSectionRef} className="container-section py-10 sm:py-14">
-        <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-              Categorias
-            </p>
-            <h2 className="mt-1 font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-              Explore por estilo de peça
-            </h2>
-          </div>
-          <Link
-            to="/catalogo"
-            className="inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-primary transition-colors hover:text-primary-dark"
-          >
-            Ver todas
-            <ArrowRight className="h-4 w-4" />
-          </Link>
-        </div>
-
-        {rootCategoryCards.length > 0 ? (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 sm:gap-4">
-            {rootCategoryCards.map(({ category, cover, count, href }) => (
-              <Link
-                key={category.id}
-                to={href}
-                className="group overflow-hidden rounded-2xl border border-border bg-surface-card transition-colors hover:border-primary/40"
-              >
-                <div className="aspect-[4/3] w-full overflow-hidden bg-surface-elevated">
-                  {cover && !failedCatImgs[category.id] ? (
-                    <img
-                      src={cover}
-                      alt={category.name}
-                      loading="lazy"
-                      decoding="async"
-                      onError={() => setFailedCatImgs((prev) => ({ ...prev, [category.id]: true }))}
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                    />
-                  ) : (
-                    <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-dim">
-                      <Box className="h-6 w-6" />
-                      <span className="text-xs font-medium">Sem imagem</span>
-                    </div>
-                  )}
-                </div>
-                <div className="p-3.5">
-                  <p className="truncate font-display text-sm font-bold text-foreground group-hover:text-primary">
-                    {category.name}
-                  </p>
-                  <p className="mt-0.5 text-xs text-dim">
-                    {count} {count === 1 ? "modelo" : "modelos"}
-                  </p>
-                </div>
-              </Link>
-            ))}
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            {LOCAL_SHOWCASE_FALLBACK.map((cat) => (
-              <Link
-                key={cat.id}
-                to="/catalogo"
-                className="group overflow-hidden rounded-2xl border border-border bg-surface-card transition-colors hover:border-primary/40"
-              >
-                <div className="aspect-square overflow-hidden bg-surface-elevated">
-                  <img
-                    src={cat.image}
-                    alt={cat.category}
-                    loading="lazy"
-                    decoding="async"
-                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                  />
-                </div>
-                <p className="truncate p-3 text-center text-xs font-semibold text-foreground">
-                  {cat.category}
-                </p>
-              </Link>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* ─── PRODUTOS EM DESTAQUE ──────────────────────────────────────── */}
-      <section className="container-section py-10 sm:py-14">
-        <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-              Catálogo pronto
-            </p>
-            <h2 className="mt-1 font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-              Peças disponíveis
-            </h2>
-          </div>
-          <Link
-            to="/catalogo"
-            className="inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-primary transition-colors hover:text-primary-dark"
-          >
-            Ver catálogo completo
-            <ArrowRight className="h-4 w-4" />
-          </Link>
-        </div>
-
-        {productsLoading ? (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 sm:gap-4">
-            {Array.from({ length: 4 }).map((_, idx) => (
-              <div
-                key={idx}
-                className="animate-pulse overflow-hidden rounded-2xl border border-border bg-surface-card"
-              >
-                <div className="aspect-square bg-surface-elevated" />
-                <div className="space-y-2 p-3.5">
-                  <div className="h-3.5 w-3/4 rounded bg-surface-elevated" />
-                  <div className="h-3.5 w-1/2 rounded bg-surface-elevated" />
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : featuredProducts.length > 0 ? (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 sm:gap-4">
-            {featuredProducts.map((product) => (
-              <ProductCard key={product.id} product={product} onAdd={handleAddToCart} />
-            ))}
-          </div>
-        ) : (
-          <div className="rounded-2xl border border-border bg-surface-card p-8 text-center">
-            <p className="text-sm font-medium text-secondary">
-              Explore todas as peças disponíveis diretamente no catálogo.
-            </p>
+      <Reveal>
+        <section ref={catalogSectionRef} className="container-section py-10 sm:py-14">
+          <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+                Categorias
+              </p>
+              <h2 className="mt-1 font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+                Explore por estilo de peça
+              </h2>
+            </div>
             <Link
               to="/catalogo"
-              className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-white hover:bg-primary-dark"
+              className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary transition-colors hover:text-primary-dark"
             >
-              Abrir catálogo
+              Ver todas
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
-        )}
-      </section>
+
+          {rootCategoryCards.length > 0 ? (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+              {rootCategoryCards.map(({ category, cover, count, href }) => (
+                <Link
+                  key={category.id}
+                  to={href}
+                  className="group overflow-hidden rounded-2xl border border-border bg-surface-card transition-colors hover:border-primary/40"
+                >
+                  <div className="aspect-[4/3] w-full overflow-hidden bg-surface-elevated">
+                    {cover && !failedCatImgs[category.id] ? (
+                      <img
+                        src={cover}
+                        alt={category.name}
+                        loading="lazy"
+                        decoding="async"
+                        onError={() =>
+                          setFailedCatImgs((prev) => ({ ...prev, [category.id]: true }))
+                        }
+                        className="h-full w-full object-cover transition-transform duration-300 [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-105"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-dim">
+                        <Box className="h-6 w-6" />
+                        <span className="text-xs font-medium">Sem imagem</span>
+                      </div>
+                    )}
+                  </div>
+                  <div className="p-3.5">
+                    <p className="truncate font-display text-sm font-bold text-foreground group-hover:text-primary">
+                      {category.name}
+                    </p>
+                    <p className="mt-0.5 text-xs text-dim">
+                      {count} {count === 1 ? "modelo" : "modelos"}
+                    </p>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+              {LOCAL_SHOWCASE_FALLBACK.map((cat) => (
+                <Link
+                  key={cat.id}
+                  to="/catalogo"
+                  className="group overflow-hidden rounded-2xl border border-border bg-surface-card transition-colors hover:border-primary/40"
+                >
+                  <div className="aspect-square overflow-hidden bg-surface-elevated">
+                    <img
+                      src={cat.image}
+                      alt={cat.category}
+                      loading="lazy"
+                      decoding="async"
+                      className="h-full w-full object-cover transition-transform duration-300 [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-105"
+                    />
+                  </div>
+                  <p className="truncate p-3 text-center text-xs font-semibold text-foreground">
+                    {cat.category}
+                  </p>
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
+      </Reveal>
+
+      {/* ─── PRODUTOS EM DESTAQUE ──────────────────────────────────────── */}
+      <Reveal delay={0.04}>
+        <section className="container-section py-10 sm:py-14">
+          <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+                Catálogo pronto
+              </p>
+              <h2 className="mt-1 font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+                Peças disponíveis
+              </h2>
+            </div>
+            <Link
+              to="/catalogo"
+              className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary transition-colors hover:text-primary-dark"
+            >
+              Ver catálogo completo
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+
+          {productsLoading ? (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+              {Array.from({ length: 4 }).map((_, idx) => (
+                <ProductCardSkeleton key={idx} />
+              ))}
+            </div>
+          ) : featuredProducts.length > 0 ? (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+              {featuredProducts.map((product) => (
+                <ProductCard key={product.id} product={product} onAdd={handleAddToCart} />
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-border bg-surface-card p-8 text-center">
+              <p className="text-sm font-medium text-secondary">
+                Explore todas as peças disponíveis diretamente no catálogo.
+              </p>
+              <Link
+                to="/catalogo"
+                className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-white hover:bg-primary-dark"
+              >
+                Abrir catálogo
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
+          )}
+        </section>
+      </Reveal>
 
       {/* ─── COMO FUNCIONA (3 PASSOS) ──────────────────────────────────── */}
       <section className="container-section py-10 sm:py-14">
@@ -615,8 +640,27 @@ export default function Home() {
             </div>
 
             <div
-              className="relative flex min-h-0 flex-1 items-center justify-center"
+              className="relative flex min-h-0 flex-1 touch-pan-y items-center justify-center"
               onClick={(e) => e.stopPropagation()}
+              onTouchStart={(e) => {
+                heroTouchXRef.current = e.touches[0]?.clientX ?? null;
+              }}
+              onTouchEnd={(e) => {
+                const startX = heroTouchXRef.current;
+                const endX = e.changedTouches[0]?.clientX;
+                heroTouchXRef.current = null;
+                if (startX === null || endX === undefined || heroSlides.length <= 1) return;
+                const delta = endX - startX;
+                if (Math.abs(delta) > 44) {
+                  setLightboxIndex((curr) =>
+                    curr === null
+                      ? null
+                      : delta < 0
+                        ? (curr + 1) % heroSlides.length
+                        : (curr - 1 + heroSlides.length) % heroSlides.length,
+                  );
+                }
+              }}
             >
               <img
                 src={heroSlides[lightboxIndex].image}

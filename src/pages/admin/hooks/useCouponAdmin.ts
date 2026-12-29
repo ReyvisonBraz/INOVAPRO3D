@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { addDoc, collection, deleteDoc, doc, serverTimestamp, updateDoc } from "firebase/firestore";
 import { toast } from "sonner";
 import { db } from "../../../services/firebase";
+import { parseCouponDraft } from "../../../lib/adminLogic";
 import type { Coupon } from "../../../types/domain";
 
 export interface NewCouponForm {
@@ -24,7 +25,10 @@ const EMPTY_FORM: NewCouponForm = {
   expiresAt: "",
 };
 
-export function useCouponAdmin(fetchData: () => Promise<void>) {
+export function useCouponAdmin(
+  fetchData: () => Promise<void>,
+  existingCoupons: Array<Pick<Coupon, "code">> = [],
+) {
   const [isAdding, setIsAdding] = useState(false);
   const [form, setForm] = useState<NewCouponForm>(EMPTY_FORM);
 
@@ -34,31 +38,16 @@ export function useCouponAdmin(fetchData: () => Promise<void>) {
   }, []);
 
   const handleCreate = useCallback(async () => {
-    const code = form.code.trim().toUpperCase();
-    if (!code) {
-      toast.error("Informe o código do cupom.");
-      return;
-    }
-    const value = parseFloat(form.value);
-    if (!value || value <= 0) {
-      toast.error("Informe um valor válido.");
-      return;
-    }
-    if (form.type === "percentage" && value > 100) {
-      toast.error("Percentual máximo: 100%.");
+    const parsed = parseCouponDraft(form, existingCoupons);
+    if (!parsed.ok) {
+      toast.error(parsed.error);
       return;
     }
 
     try {
       await addDoc(collection(db, "coupons"), {
-        code,
-        type: form.type,
-        value,
-        minOrderValue: form.minOrderValue ? parseFloat(form.minOrderValue) : null,
-        maxUses: form.maxUses ? parseInt(form.maxUses) : null,
+        ...parsed.data,
         usedCount: 0,
-        description: form.description.trim() || null,
-        expiresAt: form.expiresAt ? new Date(form.expiresAt) : null,
         active: true,
         createdAt: serverTimestamp(),
       });
@@ -69,7 +58,7 @@ export function useCouponAdmin(fetchData: () => Promise<void>) {
     } catch {
       toast.error("Erro ao criar cupom.");
     }
-  }, [form, fetchData]);
+  }, [form, existingCoupons, fetchData]);
 
   const handleToggle = useCallback(
     async (coupon: Coupon) => {

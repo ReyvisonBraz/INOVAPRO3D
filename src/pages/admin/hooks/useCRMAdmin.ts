@@ -1,6 +1,7 @@
 import { useCallback, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { createCustomer, updateCustomer, type CustomerDraft } from "../../../services/customers";
+import { buildCustomersCsv } from "../../../lib/adminLogic";
 import type { Customer } from "../../../types/domain";
 
 const emptyCustomer = (): CustomerDraft => ({
@@ -115,30 +116,16 @@ export function useCRMAdmin({ customers, fetchData }: UseCRMAdminOptions) {
 
   const exportCustomersToCSV = useCallback(() => {
     try {
-      const headers = ["Nome", "Email", "Telefone", "Tags", "Data de Cadastro"];
-      const escapeCSV = (value: unknown) => `"${String(value ?? "").replace(/"/g, '""')}"`;
-      const rows = customers.map((customer) => [
-        escapeCSV(customer.name),
-        escapeCSV(customer.email),
-        escapeCSV(customer.phone),
-        escapeCSV((customer.tags || []).join("; ")),
-        escapeCSV(
-          customer.createdAt
-            ? new Date(customer.createdAt.seconds * 1000).toLocaleDateString()
-            : "N/A",
-        ),
-      ]);
-      const csvContent =
-        "data:text/csv;charset=utf-8," +
-        headers.map(escapeCSV).join(",") +
-        "\n" +
-        rows.map((row) => row.join(",")).join("\n");
+      const { content, filename } = buildCustomersCsv(customers);
+      const blob = new Blob([content], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
-      link.setAttribute("href", encodeURI(csvContent));
-      link.setAttribute("download", `clientes_INOVAPRO_${new Date().toLocaleDateString()}.csv`);
+      link.setAttribute("href", url);
+      link.setAttribute("download", filename);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       toast.success("Exportação de CRM concluída!");
     } catch {
       toast.error("Falha ao gerar arquivo CSV.");
