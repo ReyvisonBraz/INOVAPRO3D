@@ -133,9 +133,6 @@ export const ProductCard = memo(function ProductCard({
 
         <div className="mt-auto flex flex-col items-stretch gap-2.5 border-t border-border/70 pt-2.5 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
-            <p className="text-[11px] font-medium text-dim sm:text-xs">
-              {product.basePrice > 0 ? (outOfStock ? "Referência" : "Preço") : "Consulte"}
-            </p>
             <p className="truncate font-mono text-base font-bold leading-tight text-foreground">
               {product.basePrice > 0 ? brl(product.basePrice) : "Sob consulta"}
             </p>

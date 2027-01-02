@@ -105,8 +105,6 @@ export default function Catalog() {
     return names;
   }, [products, categoriesData]);
 
-  const categoryCount = categoriesData.length + orphanNames.length;
-
   const breadcrumb = useMemo(
     () => (selectedCategory === "TODOS" ? [] : getCategoryPath(categoriesData, selectedCategory)),
     [selectedCategory, categoriesData],
@@ -233,36 +231,26 @@ export default function Catalog() {
     <div className="min-h-screen">
       <PageSEO
         title="Catálogo"
-        description="Explore peças impressas em 3D: colecionáveis, decoração, utilidades, articulados e games. Produção em Santa Maria do Pará — PA com entrega nacional."
+        description="Peças impressas em 3D: colecionáveis, decoração, utilidades, articulados e games. Envio para todo o Brasil."
         path="/catalogo"
       />
 
-      <div className="container-section pb-6 pt-8 sm:pb-8 sm:pt-12">
-        <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-          Catálogo oficial
-        </p>
-        <h1 className="mt-1 font-display text-[clamp(1.85rem,1.4rem+1.8vw,2.75rem)] font-bold leading-tight tracking-tight text-foreground">
-          Encontre sua próxima peça
+      <div className="container-section flex items-baseline justify-between gap-4 pb-4 pt-5 sm:pb-6 sm:pt-8">
+        <h1 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+          Catálogo
         </h1>
-        <p className="mt-2 max-w-xl text-sm leading-relaxed text-secondary">
-          Peças impressas em Santa Maria do Pará — PA com envio para todo o Brasil.
-        </p>
-        <div className="mt-3 flex flex-wrap items-center gap-3 text-xs font-medium text-dim">
-          <span>
-            {products.length} {products.length === 1 ? "modelo" : "modelos"}
+        {!loading && (
+          <span className="text-xs font-medium text-dim">
+            {products.length} {products.length === 1 ? "peça" : "peças"}
           </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            {categoryCount} {categoryCount === 1 ? "categoria" : "categorias"}
-          </span>
-        </div>
+        )}
       </div>
 
       <div className="container-section pb-16">
         {showcase.length > 0 && (
-          <section className="mb-6 sm:mb-8" aria-label="Destaques do catálogo">
+          <section className="mb-5 sm:mb-6" aria-label="Destaques do catálogo">
             <div
-              className="relative h-[160px] touch-pan-y overflow-hidden rounded-2xl border border-border bg-surface-card sm:h-[200px]"
+              className="relative h-[130px] touch-pan-y overflow-hidden rounded-2xl border border-border bg-surface-card sm:h-[168px]"
               onTouchStart={(e) => {
                 touchStartXRef.current = e.touches[0]?.clientX ?? null;
               }}

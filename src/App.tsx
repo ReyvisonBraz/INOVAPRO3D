@@ -190,13 +190,6 @@ function RouterContent() {
     <AuthProvider eager={requiresAuth}>
       <CartProvider>
         <div className="relative isolate min-h-screen bg-surface text-foreground selection:bg-primary/25 transition-colors duration-200">
-          {!isAdminPage && !isCalculatorPage && (
-            <div
-              aria-hidden="true"
-              className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-[420px] bg-[radial-gradient(ellipse_75%_50%_at_50%_0%,var(--app-primary-soft),transparent)]"
-            />
-          )}
-
           {!isAdminPage && (
             <header>
               <Navbar />

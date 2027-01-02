@@ -34,9 +34,7 @@ export default function FloatingSupport() {
             className="absolute bottom-14 right-0 w-[min(18rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-border bg-surface-card p-5 text-foreground shadow-2xl"
           >
             <div className="absolute left-0 top-0 h-1 w-full bg-primary" />
-            <h4 className="mb-4 font-display text-sm font-bold text-foreground">
-              Central de Atendimento
-            </h4>
+            <h4 className="mb-4 font-display text-sm font-bold text-foreground">Atendimento</h4>
 
             <div className="space-y-2.5">
               <a
@@ -47,7 +45,7 @@ export default function FloatingSupport() {
               >
                 <div className="flex items-center gap-3">
                   <MessageCircle className="h-4 w-4 text-buy" />
-                  <span className="text-sm font-medium text-foreground">WhatsApp direto</span>
+                  <span className="text-sm font-medium text-foreground">WhatsApp</span>
                 </div>
                 <ArrowUpRight className="h-4 w-4 text-dim group-hover:text-buy" />
               </a>
@@ -58,7 +56,7 @@ export default function FloatingSupport() {
               >
                 <div className="flex items-center gap-3">
                   <Mail className="h-4 w-4 text-primary" />
-                  <span className="text-sm font-medium text-foreground">E-mail de suporte</span>
+                  <span className="text-sm font-medium text-foreground">E-mail</span>
                 </div>
                 <ArrowUpRight className="h-4 w-4 text-dim group-hover:text-foreground" />
               </a>
@@ -70,7 +68,7 @@ export default function FloatingSupport() {
               >
                 <div className="flex items-center gap-3">
                   <HelpCircle className="h-4 w-4 text-dim" />
-                  <span className="text-sm font-medium text-foreground">FAQ / Ajuda</span>
+                  <span className="text-sm font-medium text-foreground">Dúvidas</span>
                 </div>
                 <ArrowUpRight className="h-4 w-4 text-dim group-hover:text-foreground" />
               </Link>

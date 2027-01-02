@@ -12,8 +12,8 @@ export function LocationModal({ open, onClose }: LocationModalProps) {
     <ResponsiveSheet
       open={open}
       onClose={onClose}
-      title="Santa Maria do Pará — PA"
-      subtitle="Inova Pro 3D · Produção própria"
+      title="Santa Maria do Pará, PA"
+      subtitle="Produção própria"
       titleId="location-modal-title"
       closeLabel="Fechar janela de localização"
       icon={<MapPin className="h-5 w-5" />}
@@ -28,7 +28,7 @@ export function LocationModal({ open, onClose }: LocationModalProps) {
             className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-buy px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-buy-dark"
           >
             <MessageCircle className="h-4 w-4" />
-            Combinar pelo WhatsApp
+            Combinar no WhatsApp
           </a>
           <button
             type="button"
@@ -45,15 +45,14 @@ export function LocationModal({ open, onClose }: LocationModalProps) {
           Localização detalhada em breve
         </span>
         <p className="mt-3 text-sm leading-relaxed text-secondary">
-          Atendemos localmente em Santa Maria do Pará com retirada combinada e enviamos para todo o
-          Brasil via Correios. O endereço completo de atendimento presencial será publicado aqui em
-          breve.
+          Retirada combinada em Santa Maria do Pará e envio rastreado para todo o Brasil via
+          Correios.
         </p>
       </div>
 
       <div className="mt-4 flex items-center gap-2.5 text-xs font-medium text-dim">
         <Truck className="h-4 w-4 shrink-0 text-primary" />
-        <span>Entrega local combinada e despacho nacional com código de rastreamento.</span>
+        <span>Envio com código de rastreamento.</span>
       </div>
     </ResponsiveSheet>
   );

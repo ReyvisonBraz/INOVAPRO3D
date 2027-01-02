@@ -6,15 +6,9 @@ import {
   Box,
   ChevronLeft,
   ChevronRight,
-  Clock3,
-  Layers3,
   MapPin,
   Maximize2,
   MessageCircle,
-  PackageCheck,
-  Ruler,
-  ShieldCheck,
-  Truck,
   X,
 } from "lucide-react";
 import { PageSEO } from "../../components/seo/PageSEO";
@@ -26,6 +20,7 @@ import { useCart } from "../../contexts/CartContext";
 import { useFirestoreCollection } from "../../hooks/useFirestoreCollection";
 import { categorySlug } from "../../lib/categoryTree";
 import { waLink } from "../../lib/config";
+import { formatBRL } from "../../lib/pricing";
 import { filterProductsByCategory } from "../../lib/productCategory";
 import { toast } from "sonner";
 import type { Category, Product, ShowcaseItem } from "../../types/domain";
@@ -36,64 +31,44 @@ interface HeroSlide {
   title: string;
   category: string;
   href?: string;
+  price?: number;
 }
 
 const LOCAL_SHOWCASE_FALLBACK: HeroSlide[] = [
   {
     id: "local-figures",
     image: "/catalogo/action-figures-colecionaveis/action-figures-colecionaveis-01-640.webp",
-    title: "Action Figures e Colecionáveis",
+    title: "Colecionáveis",
     category: "Colecionáveis",
     href: "/catalogo",
   },
   {
     id: "local-articulados",
     image: "/catalogo/articulados-fidgets/articulados-fidgets-01-640.webp",
-    title: "Articulados e Fidgets",
+    title: "Articulados",
     category: "Articulados",
     href: "/catalogo",
   },
   {
     id: "local-decoracao",
     image: "/catalogo/decoracao-iluminacao/decoracao-iluminacao-01-640.webp",
-    title: "Decoração e Iluminação",
+    title: "Decoração",
     category: "Decoração",
     href: "/catalogo",
   },
   {
     id: "local-games",
     image: "/catalogo/games/games-01-640.webp",
-    title: "Suportes e Acessórios Gamer",
+    title: "Games",
     category: "Games",
     href: "/catalogo",
   },
   {
     id: "local-utilidades",
     image: "/catalogo/utilidades-organizacao/utilidades-organizacao-01-640.webp",
-    title: "Utilidades e Organização",
+    title: "Utilidades",
     category: "Utilidades",
     href: "/catalogo",
-  },
-];
-
-const HOW_IT_WORKS_STEPS = [
-  {
-    step: "01",
-    icon: Layers3,
-    title: "Escolha ou envie sua ideia",
-    text: "Navegue pelo catálogo pronto ou mande foto, medida ou arquivo STL/OBJ pelo WhatsApp.",
-  },
-  {
-    step: "02",
-    icon: Clock3,
-    title: "Produção sob medida",
-    text: "Imprimimos na cor e acabamento escolhidos. Prazo médio de 2 a 5 dias úteis sob encomenda.",
-  },
-  {
-    step: "03",
-    icon: PackageCheck,
-    title: "Retirada ou envio rastreado",
-    text: "Combine retirada em Santa Maria do Pará ou receba em qualquer estado via Correios.",
   },
 ];
 
@@ -104,7 +79,7 @@ export default function Home() {
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [failedHeroImgs, setFailedHeroImgs] = useState<Record<string, boolean>>({});
   const [failedCatImgs, setFailedCatImgs] = useState<Record<string, boolean>>({});
-  const catalogSectionRef = useRef<HTMLElement>(null);
+  const heroTouchXRef = useRef<number | null>(null);
 
   const { data: showcase } = useFirestoreCollection<ShowcaseItem>("showcase", {
     enabled: true,
@@ -140,16 +115,34 @@ export default function Home() {
     silent: true,
   });
 
+  // Prioriza vitrine oficial; complementa com fotos reais de produtos antes de recorrer ao fallback local.
   const heroSlides = useMemo<HeroSlide[]>(() => {
-    const remote = showcase.slice(0, 8).map((item) => ({
+    const remoteShowcase: HeroSlide[] = showcase.slice(0, 8).map((item) => ({
       id: item.id,
       image: item.image,
-      title: item.title || "Trabalho realizado",
+      title: item.title || "Destaque",
       category: item.category || "Destaque",
       href: item.link || "/catalogo",
     }));
-    return remote.length >= 2 ? remote : [...remote, ...LOCAL_SHOWCASE_FALLBACK].slice(0, 6);
-  }, [showcase]);
+
+    if (remoteShowcase.length >= 2) return remoteShowcase;
+
+    const usedImages = new Set(remoteShowcase.map((slide) => slide.image));
+    const productSlides: HeroSlide[] = products
+      .filter((p) => p.images?.[0] && !usedImages.has(p.images[0]))
+      .slice(0, 6 - remoteShowcase.length)
+      .map((p) => ({
+        id: `prod-${p.id}`,
+        image: p.images[0],
+        title: p.name,
+        category: p.category || "Catálogo",
+        href: `/produto/${p.id}`,
+        price: p.basePrice > 0 ? p.basePrice : undefined,
+      }));
+
+    const combined = [...remoteShowcase, ...productSlides];
+    return combined.length > 0 ? combined.slice(0, 6) : LOCAL_SHOWCASE_FALLBACK;
+  }, [showcase, products]);
 
   const safeSlideIndex = heroSlides.length > 0 ? activeSlideIndex % heroSlides.length : 0;
   const activeSlide = heroSlides[safeSlideIndex];
@@ -159,7 +152,7 @@ export default function Home() {
     return categoriesData
       .filter((c) => !c.parentId)
       .sort(byOrder)
-      .slice(0, 8)
+      .slice(0, 6)
       .map((category) => {
         const categoryProducts = filterProductsByCategory(categoriesData, products, category.id, {
           includeDescendants: true,
@@ -168,13 +161,11 @@ export default function Home() {
         return {
           category,
           cover,
-          count: categoryProducts.length,
           href: `/catalogo?categoria=${categorySlug(categoriesData, category.id)}`,
         };
       });
   }, [categoriesData, products]);
 
-  const heroTouchXRef = useRef<number | null>(null);
   const featuredProducts = useMemo(() => products.slice(0, 8), [products]);
 
   useEffect(() => {
@@ -215,229 +206,189 @@ export default function Home() {
   return (
     <div className="relative">
       <PageSEO
-        title="INOVA PRO 3D — Impressão 3D em Santa Maria do Pará"
-        description="Peças prontas e projetos sob encomenda em impressão 3D em Santa Maria do Pará — PA. Prazo médio de 2 a 5 dias úteis e envio para todo o Brasil."
+        title="INOVA PRO 3D | Impressão 3D em Santa Maria do Pará"
+        description="Peças prontas e projetos sob medida em impressão 3D. Produção em Santa Maria do Pará, PA e envio para todo o Brasil."
         path="/"
       />
 
-      {/* ─── HERO (2 colunas desktop / empilhado mobile) ─────────────────── */}
-      <section className="container-section pb-12 pt-8 sm:pb-16 sm:pt-12 lg:py-16">
-        <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
-          {/* Coluna esquerda — Mensagem fixa, local e 3 CTAs */}
-          <div className="lg:col-span-7">
+      {/* Hero compacto com destaque visual para a foto */}
+      <section className="container-section pb-8 pt-5 sm:py-10 lg:py-12">
+        <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-12 lg:gap-10">
+          <div className="lg:col-span-5">
             <button
               type="button"
               onClick={() => setLocationOpen(true)}
-              className="mb-5 inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-surface-card px-4 py-2 text-xs font-semibold text-secondary shadow-xs transition-colors hover:border-primary/40 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="mb-2 inline-flex min-h-11 items-center gap-1.5 text-xs font-medium text-dim transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              <MapPin className="h-4 w-4 shrink-0 text-primary" />
-              <span>Santa Maria do Pará — PA · Ver localização</span>
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
+              <span>Santa Maria do Pará, PA</span>
             </button>
 
-            <h1 className="font-display text-[clamp(2rem,1.4rem+2.5vw,3.35rem)] font-bold leading-[1.08] tracking-tight text-foreground">
-              Impressão 3D em Santa Maria do Pará — peças prontas e projetos sob medida
+            <h1 className="font-display text-[clamp(2rem,1.45rem+2.3vw,3.1rem)] font-bold leading-[1.06] tracking-tight text-foreground">
+              Peças em 3D prontas e sob medida.
             </h1>
 
-            <p className="mt-5 max-w-2xl text-base leading-relaxed text-secondary sm:text-lg">
-              Compre peças prontas no catálogo ou envie sua ideia para orçamento. Produção própria
-              com acabamento de precisão, prazo médio de 2 a 5 dias úteis sob encomenda e entrega
-              para todo o Brasil.
+            <p className="mt-3.5 max-w-md text-base leading-relaxed text-secondary">
+              Escolha no catálogo ou mande seu projeto no WhatsApp. Envio para todo o Brasil.
             </p>
 
-            {/* 3 CTAs hierarquizados */}
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+            <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:items-center">
               <Link
                 to="/catalogo"
-                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-primary-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-primary-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
-                Ver catálogo e comprar
+                Ver catálogo
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <a
-                href={waLink("Olá INOVAPRO3D! Quero solicitar um orçamento de impressão 3D.")}
+                href={waLink("Olá INOVAPRO3D! Quero pedir um orçamento de impressão 3D.")}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-card px-6 py-3 text-sm font-semibold text-foreground transition-colors hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
-                Solicitar orçamento
-              </a>
-              <a
-                href={waLink("Olá INOVAPRO3D! Tenho uma dúvida sobre impressão 3D.")}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-secondary transition-colors hover:bg-surface-elevated hover:text-primary"
-              >
-                <MessageCircle className="h-4 w-4 text-buy" />
-                Mandar mensagem
+                Pedir orçamento
               </a>
             </div>
 
-            {/* Fatos rápidos de confiança */}
-            <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2.5 border-t border-border pt-6 text-xs font-medium text-dim">
-              <span className="inline-flex items-center gap-1.5">
-                <Ruler className="h-4 w-4 text-primary" />
-                Precisão ±0,2 mm
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Clock3 className="h-4 w-4 text-primary" />2 a 5 dias úteis sob encomenda
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <ShieldCheck className="h-4 w-4 text-buy" />
-                Pix com desconto e cartão via Mercado Pago
-              </span>
-            </div>
+            <p className="mt-5 text-xs font-medium text-dim">
+              Pix com desconto · Cartão · Envio rastreado
+            </p>
           </div>
 
-          {/* Coluna direita — Vitrine real com controles manuais e swipe */}
-          <div className="lg:col-span-5">
-            <div className="overflow-hidden rounded-3xl border border-border bg-surface-card shadow-sm">
-              <div
-                className="relative aspect-[4/3] w-full touch-pan-y overflow-hidden bg-surface-elevated"
-                onTouchStart={(e) => {
-                  heroTouchXRef.current = e.touches[0]?.clientX ?? null;
-                }}
-                onTouchEnd={(e) => {
-                  const startX = heroTouchXRef.current;
-                  const endX = e.changedTouches[0]?.clientX;
-                  heroTouchXRef.current = null;
-                  if (startX === null || endX === undefined || heroSlides.length <= 1) return;
-                  const delta = endX - startX;
-                  if (Math.abs(delta) > 44) {
-                    setActiveSlideIndex((curr) =>
-                      delta < 0
-                        ? (curr + 1) % heroSlides.length
-                        : (curr - 1 + heroSlides.length) % heroSlides.length,
-                    );
+          <div className="lg:col-span-7">
+            <div
+              className="group relative aspect-[4/3] w-full touch-pan-y overflow-hidden rounded-2xl border border-border bg-surface-elevated sm:aspect-[16/10]"
+              onTouchStart={(e) => {
+                heroTouchXRef.current = e.touches[0]?.clientX ?? null;
+              }}
+              onTouchEnd={(e) => {
+                const startX = heroTouchXRef.current;
+                const endX = e.changedTouches[0]?.clientX;
+                heroTouchXRef.current = null;
+                if (startX === null || endX === undefined || heroSlides.length <= 1) return;
+                const delta = endX - startX;
+                if (Math.abs(delta) > 44) {
+                  setActiveSlideIndex((curr) =>
+                    delta < 0
+                      ? (curr + 1) % heroSlides.length
+                      : (curr - 1 + heroSlides.length) % heroSlides.length,
+                  );
+                }
+              }}
+            >
+              {activeSlide && !failedHeroImgs[activeSlide.image] ? (
+                <img
+                  src={activeSlide.image}
+                  alt={activeSlide.title}
+                  width={960}
+                  height={600}
+                  fetchPriority={safeSlideIndex === 0 ? "high" : "auto"}
+                  loading={safeSlideIndex === 0 ? "eager" : "lazy"}
+                  decoding="async"
+                  onError={() =>
+                    setFailedHeroImgs((prev) => ({ ...prev, [activeSlide.image]: true }))
                   }
-                }}
-              >
-                {activeSlide && !failedHeroImgs[activeSlide.image] ? (
-                  <img
-                    src={activeSlide.image}
-                    alt={activeSlide.title}
-                    width={640}
-                    height={480}
-                    fetchPriority={safeSlideIndex === 0 ? "high" : "auto"}
-                    loading={safeSlideIndex === 0 ? "eager" : "lazy"}
-                    decoding="async"
-                    onError={() =>
-                      setFailedHeroImgs((prev) => ({ ...prev, [activeSlide.image]: true }))
-                    }
-                    onClick={() => setLightboxIndex(safeSlideIndex)}
-                    className="h-full w-full cursor-zoom-in object-cover transition-transform duration-300 [@media(hover:hover)_and_(pointer:fine)]:hover:scale-[1.02]"
-                  />
-                ) : (
-                  <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-dim">
-                    <Box className="h-10 w-10" />
-                    <span className="text-xs font-medium">Sem imagem</span>
-                  </div>
-                )}
-
-                <button
-                  type="button"
                   onClick={() => setLightboxIndex(safeSlideIndex)}
-                  aria-label="Ampliar foto em destaque"
-                  className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-xl border border-white/20 bg-slate-950/65 text-white backdrop-blur-xs transition-colors hover:bg-slate-950/85"
-                >
-                  <Maximize2 className="h-4 w-4" />
-                </button>
+                  className="h-full w-full cursor-zoom-in object-cover transition-transform duration-300 [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-[1.02]"
+                />
+              ) : (
+                <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-dim">
+                  <Box className="h-10 w-10" />
+                  <span className="text-xs font-medium">Sem imagem</span>
+                </div>
+              )}
 
-                {heroSlides.length > 1 && (
-                  <div className="pointer-events-none absolute inset-x-3 top-1/2 hidden -translate-y-1/2 items-center justify-between sm:flex">
-                    <button
-                      type="button"
-                      aria-label="Foto anterior"
-                      onClick={() =>
-                        setActiveSlideIndex(
-                          (curr) => (curr - 1 + heroSlides.length) % heroSlides.length,
-                        )
-                      }
-                      className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-slate-950/60 text-white backdrop-blur-xs transition-colors hover:bg-slate-950/85"
-                    >
-                      <ChevronLeft className="h-5 w-5" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Próxima foto"
-                      onClick={() => setActiveSlideIndex((curr) => (curr + 1) % heroSlides.length)}
-                      className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-slate-950/60 text-white backdrop-blur-xs transition-colors hover:bg-slate-950/85"
-                    >
-                      <ChevronRight className="h-5 w-5" />
-                    </button>
-                  </div>
-                )}
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
 
-                {heroSlides.length > 1 && (
-                  <span className="pointer-events-none absolute bottom-3 left-3 rounded-full bg-slate-950/70 px-2.5 py-1 font-mono text-xs font-semibold text-white backdrop-blur-xs sm:hidden">
-                    {safeSlideIndex + 1} / {heroSlides.length}
-                  </span>
-                )}
-              </div>
+              <button
+                type="button"
+                onClick={() => setLightboxIndex(safeSlideIndex)}
+                aria-label="Ampliar foto"
+                className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-xl bg-black/50 text-white backdrop-blur-xs transition-colors hover:bg-black/70"
+              >
+                <Maximize2 className="h-4 w-4" />
+              </button>
 
-              <div className="space-y-3 p-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-primary">{activeSlide?.category}</p>
-                    <p className="truncate font-display text-sm font-bold text-foreground">
-                      {activeSlide?.title}
-                    </p>
-                  </div>
-                  <Link
-                    to={activeSlide?.href || "/catalogo"}
-                    className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-xl bg-surface-elevated px-3.5 text-xs font-semibold text-foreground transition-colors hover:text-primary"
+              {heroSlides.length > 1 && (
+                <div className="pointer-events-none absolute inset-x-3 top-1/2 hidden -translate-y-1/2 items-center justify-between sm:flex">
+                  <button
+                    type="button"
+                    aria-label="Foto anterior"
+                    onClick={() =>
+                      setActiveSlideIndex(
+                        (curr) => (curr - 1 + heroSlides.length) % heroSlides.length,
+                      )
+                    }
+                    className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-xs transition-all hover:bg-black/70 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100"
                   >
-                    Ver
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
+                    <ChevronLeft className="h-5 w-5" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Próxima foto"
+                    onClick={() => setActiveSlideIndex((curr) => (curr + 1) % heroSlides.length)}
+                    className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-xs transition-all hover:bg-black/70 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100"
+                  >
+                    <ChevronRight className="h-5 w-5" />
+                  </button>
+                </div>
+              )}
+
+              <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-4">
+                <div className="min-w-0 text-white">
+                  <p className="truncate font-display text-sm font-semibold sm:text-base">
+                    {activeSlide?.title}
+                  </p>
+                  <div className="mt-0.5 flex items-center gap-2.5 text-xs text-white/85">
+                    {activeSlide?.price !== undefined && (
+                      <span className="font-mono font-semibold">
+                        {formatBRL(activeSlide.price)}
+                      </span>
+                    )}
+                    <Link
+                      to={activeSlide?.href || "/catalogo"}
+                      className="inline-flex min-h-8 items-center gap-1 font-semibold text-white underline-offset-4 hover:underline"
+                    >
+                      Ver
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
                 </div>
 
-                <div className="flex gap-2 overflow-x-auto pb-0.5 no-scrollbar">
-                  {heroSlides.map((slide, idx) => (
-                    <button
-                      key={slide.id}
-                      type="button"
-                      aria-label={`Ver destaque ${idx + 1}: ${slide.title}`}
-                      aria-pressed={idx === safeSlideIndex}
-                      onClick={() => setActiveSlideIndex(idx)}
-                      className={`relative h-12 w-16 shrink-0 overflow-hidden rounded-lg border-2 transition-colors ${
-                        idx === safeSlideIndex
-                          ? "border-primary"
-                          : "border-transparent opacity-65 hover:opacity-100"
-                      }`}
-                    >
-                      <img
-                        src={slide.image}
-                        alt=""
-                        width={64}
-                        height={48}
-                        loading="lazy"
-                        decoding="async"
-                        className="h-full w-full object-cover"
+                {heroSlides.length > 1 && (
+                  <div className="flex shrink-0 items-center gap-1.5" aria-label="Selecionar foto">
+                    {heroSlides.map((slide, idx) => (
+                      <button
+                        key={slide.id}
+                        type="button"
+                        aria-label={`Ver foto ${idx + 1}: ${slide.title}`}
+                        aria-pressed={idx === safeSlideIndex}
+                        onClick={() => setActiveSlideIndex(idx)}
+                        className={`h-2.5 rounded-full transition-all ${
+                          idx === safeSlideIndex
+                            ? "w-6 bg-white"
+                            : "w-2.5 bg-white/45 hover:bg-white/75"
+                        }`}
                       />
-                    </button>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* ─── CATEGORIAS ────────────────────────────────────────────────── */}
+      {/* Categorias compactas */}
       <Reveal>
-        <section ref={catalogSectionRef} className="container-section py-10 sm:py-14">
-          <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-                Categorias
-              </p>
-              <h2 className="mt-1 font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-                Explore por estilo de peça
-              </h2>
-            </div>
+        <section className="container-section py-6 sm:py-8">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <h2 className="font-display text-lg font-bold tracking-tight text-foreground sm:text-xl">
+              Categorias
+            </h2>
             <Link
               to="/catalogo"
-              className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary transition-colors hover:text-primary-dark"
+              className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-primary transition-colors hover:text-primary-dark sm:text-sm"
             >
               Ver todas
               <ArrowRight className="h-4 w-4" />
@@ -445,14 +396,14 @@ export default function Home() {
           </div>
 
           {rootCategoryCards.length > 0 ? (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
-              {rootCategoryCards.map(({ category, cover, count, href }) => (
+            <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 lg:grid-cols-6">
+              {rootCategoryCards.map(({ category, cover, href }) => (
                 <Link
                   key={category.id}
                   to={href}
-                  className="group overflow-hidden rounded-2xl border border-border bg-surface-card transition-colors hover:border-primary/40"
+                  className="group w-28 shrink-0 overflow-hidden rounded-xl border border-border bg-surface-card transition-colors hover:border-primary/40 sm:w-auto"
                 >
-                  <div className="aspect-[4/3] w-full overflow-hidden bg-surface-elevated">
+                  <div className="aspect-square w-full overflow-hidden bg-surface-elevated">
                     {cover && !failedCatImgs[category.id] ? (
                       <img
                         src={cover}
@@ -465,30 +416,24 @@ export default function Home() {
                         className="h-full w-full object-cover transition-transform duration-300 [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-105"
                       />
                     ) : (
-                      <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-dim">
+                      <div className="flex h-full w-full items-center justify-center text-dim">
                         <Box className="h-6 w-6" />
-                        <span className="text-xs font-medium">Sem imagem</span>
                       </div>
                     )}
                   </div>
-                  <div className="p-3.5">
-                    <p className="truncate font-display text-sm font-bold text-foreground group-hover:text-primary">
-                      {category.name}
-                    </p>
-                    <p className="mt-0.5 text-xs text-dim">
-                      {count} {count === 1 ? "modelo" : "modelos"}
-                    </p>
-                  </div>
+                  <p className="truncate px-2.5 py-2 text-center text-xs font-semibold text-foreground group-hover:text-primary">
+                    {category.name}
+                  </p>
                 </Link>
               ))}
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 lg:grid-cols-5">
               {LOCAL_SHOWCASE_FALLBACK.map((cat) => (
                 <Link
                   key={cat.id}
                   to="/catalogo"
-                  className="group overflow-hidden rounded-2xl border border-border bg-surface-card transition-colors hover:border-primary/40"
+                  className="group w-28 shrink-0 overflow-hidden rounded-xl border border-border bg-surface-card transition-colors hover:border-primary/40 sm:w-auto"
                 >
                   <div className="aspect-square overflow-hidden bg-surface-elevated">
                     <img
@@ -499,7 +444,7 @@ export default function Home() {
                       className="h-full w-full object-cover transition-transform duration-300 [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-105"
                     />
                   </div>
-                  <p className="truncate p-3 text-center text-xs font-semibold text-foreground">
+                  <p className="truncate px-2.5 py-2 text-center text-xs font-semibold text-foreground">
                     {cat.category}
                   </p>
                 </Link>
@@ -509,23 +454,18 @@ export default function Home() {
         </section>
       </Reveal>
 
-      {/* ─── PRODUTOS EM DESTAQUE ──────────────────────────────────────── */}
+      {/* Produtos em destaque */}
       <Reveal delay={0.04}>
-        <section className="container-section py-10 sm:py-14">
-          <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-                Catálogo pronto
-              </p>
-              <h2 className="mt-1 font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-                Peças disponíveis
-              </h2>
-            </div>
+        <section className="container-section py-8 sm:py-10">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <h2 className="font-display text-lg font-bold tracking-tight text-foreground sm:text-xl">
+              Destaques
+            </h2>
             <Link
               to="/catalogo"
-              className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary transition-colors hover:text-primary-dark"
+              className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-primary transition-colors hover:text-primary-dark sm:text-sm"
             >
-              Ver catálogo completo
+              Ver catálogo
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
@@ -543,13 +483,13 @@ export default function Home() {
               ))}
             </div>
           ) : (
-            <div className="rounded-2xl border border-border bg-surface-card p-8 text-center">
+            <div className="flex flex-col items-center justify-between gap-4 rounded-2xl border border-border bg-surface-card p-6 sm:flex-row">
               <p className="text-sm font-medium text-secondary">
-                Explore todas as peças disponíveis diretamente no catálogo.
+                Veja todas as peças disponíveis no catálogo.
               </p>
               <Link
                 to="/catalogo"
-                className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-white hover:bg-primary-dark"
+                className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-white hover:bg-primary-dark"
               >
                 Abrir catálogo
                 <ArrowRight className="h-4 w-4" />
@@ -559,55 +499,40 @@ export default function Home() {
         </section>
       </Reveal>
 
-      {/* ─── COMO FUNCIONA (3 PASSOS) ──────────────────────────────────── */}
-      <section className="container-section py-10 sm:py-14">
-        <div className="rounded-3xl border border-border bg-surface-card p-6 sm:p-10">
-          <div className="mb-8 max-w-2xl">
-            <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-              Simples e direto
-            </p>
-            <h2 className="mt-1 font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-              Como funciona seu pedido
+      {/* Faixa enxuta de encomenda sob medida */}
+      <section className="container-section py-6 sm:py-8">
+        <div className="flex flex-col gap-4 rounded-2xl border border-border bg-surface-card p-5 sm:flex-row sm:items-center sm:justify-between sm:p-7">
+          <div>
+            <h2 className="font-display text-lg font-bold tracking-tight text-foreground sm:text-xl">
+              Quer imprimir uma peça sua?
             </h2>
+            <p className="mt-1 text-sm text-secondary">
+              Envie seu arquivo STL, foto ou medida pelo WhatsApp.
+            </p>
           </div>
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            {HOW_IT_WORKS_STEPS.map((item) => (
-              <div key={item.step} className="rounded-2xl border border-border bg-surface p-5">
-                <div className="mb-4 flex items-center justify-between">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                    <item.icon className="h-5 w-5" />
-                  </div>
-                  <span className="font-mono text-xs font-bold text-dim">{item.step}</span>
-                </div>
-                <h3 className="font-display text-base font-bold text-foreground">{item.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-secondary">{item.text}</p>
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-8 flex flex-col items-start justify-between gap-4 border-t border-border pt-6 sm:flex-row sm:items-center">
-            <div className="flex items-center gap-2.5 text-sm font-medium text-secondary">
-              <Truck className="h-5 w-5 shrink-0 text-primary" />
-              <span>
-                Envio rastreado para todo o Brasil e retirada combinada em Santa Maria do Pará.
-              </span>
-            </div>
+          <div className="flex flex-col gap-2 sm:shrink-0 sm:flex-row sm:items-center">
+            <a
+              href={waLink("Olá INOVAPRO3D! Quero enviar um projeto para impressão 3D.")}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-buy px-5 text-sm font-semibold text-white transition-colors hover:bg-buy-dark"
+            >
+              <MessageCircle className="h-4 w-4" />
+              Enviar no WhatsApp
+            </a>
             <Link
               to="/conhecimento"
-              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-border-strong bg-surface-card px-4 text-sm font-semibold text-foreground transition-colors hover:bg-surface-elevated"
+              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border-strong bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-surface-elevated"
             >
-              Tirar dúvidas
-              <ArrowRight className="h-4 w-4" />
+              Dúvidas
             </Link>
           </div>
         </div>
       </section>
 
-      {/* Modal de localização */}
       <LocationModal open={locationOpen} onClose={() => setLocationOpen(false)} />
 
-      {/* Lightbox acessível da vitrine */}
+      {/* Lightbox acessível */}
       <AnimatePresence>
         {lightboxIndex !== null && heroSlides[lightboxIndex] && (
           <motion.div
@@ -626,7 +551,7 @@ export default function Home() {
                   {heroSlides[lightboxIndex].title}
                 </p>
                 <p className="text-xs text-slate-300">
-                  {lightboxIndex + 1} de {heroSlides.length}
+                  {lightboxIndex + 1} / {heroSlides.length}
                 </p>
               </div>
               <button

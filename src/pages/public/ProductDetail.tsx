@@ -695,7 +695,7 @@ export default function ProductDetail() {
                   >
                     <div className="space-y-0.5 p-1.5">
                       <a
-                        href={`https://api.whatsapp.com/send?text=${encodeURIComponent(`${product.name} — INOVAPRO3D\n${window.location.href}`)}`}
+                        href={`https://api.whatsapp.com/send?text=${encodeURIComponent(`${product.name} | INOVAPRO3D\n${window.location.href}`)}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={() => setShowShareMenu(false)}
@@ -772,14 +772,9 @@ export default function ProductDetail() {
       {relatedProducts.length > 0 && (
         <section className="mt-16 sm:mt-20">
           <div className="mb-6 flex items-center justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-                Mesma categoria
-              </p>
-              <h2 className="mt-1 font-display text-xl font-bold text-foreground sm:text-2xl">
-                Você também pode gostar
-              </h2>
-            </div>
+            <h2 className="font-display text-xl font-bold text-foreground sm:text-2xl">
+              Relacionados
+            </h2>
             <Link
               to={`/catalogo?categoria=${categoryNameToSlug(product.category)}`}
               className="inline-flex min-h-11 items-center gap-1 px-1 text-xs font-semibold text-primary hover:text-primary-dark"

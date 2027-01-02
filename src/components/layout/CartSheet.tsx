@@ -22,7 +22,6 @@ export function CartSheet({ isOpen, onClose }: CartSheetProps) {
       desktopVariant="right-drawer"
       zIndexClass="z-[110]"
       title={totalItems > 0 ? `Carrinho (${totalItems})` : "Carrinho"}
-      subtitle={totalItems > 0 ? "Revise quantidades antes de finalizar" : undefined}
       icon={<ShoppingBag className="h-5 w-5" />}
       closeLabel="Fechar carrinho"
       bodyClassName="space-y-3 p-4"
@@ -34,9 +33,7 @@ export function CartSheet({ isOpen, onClose }: CartSheetProps) {
             </span>
             <span className="font-mono text-2xl font-bold text-foreground">{brl(total)}</span>
           </div>
-          <p className="text-xs leading-relaxed text-dim">
-            Desconto no Pix e condições de entrega são confirmados no checkout.
-          </p>
+          <p className="text-xs text-dim">Pix e entrega calculados no checkout.</p>
           <Button
             className="min-h-12 w-full gap-2 rounded-xl text-sm font-semibold"
             disabled={items.length === 0}

@@ -1,15 +1,9 @@
 import {
-  ArrowRight,
-  BookOpen,
   Box,
-  Building2,
-  Calculator,
   ChevronDown,
   ChevronRight,
   Folder,
   FolderOpen,
-  Home,
-  type LucideIcon,
   LogOut,
   Menu,
   ShoppingBag,
@@ -112,12 +106,12 @@ export function Navbar() {
   const categoryTree = useMemo(() => buildCategoryTree(categories), [categories]);
 
   const navLinks = [
-    { name: "Início", path: "/", icon: Home },
-    { name: "Como Funciona", path: "/conhecimento", icon: BookOpen },
-    { name: "Sobre", path: "/sobre", icon: Building2 },
+    { name: "Início", path: "/" },
+    { name: "Dúvidas", path: "/conhecimento" },
+    { name: "Sobre", path: "/sobre" },
   ];
 
-  const adminLinks = [{ name: "Calculadora", path: "/calculadora", icon: Calculator }];
+  const adminLinks = [{ name: "Calculadora", path: "/calculadora" }];
 
   const handleLogin = async () => {
     try {
@@ -141,10 +135,10 @@ export function Navbar() {
     <>
       <nav
         aria-label="Navegação principal"
-        className={`fixed left-0 right-0 top-0 z-50 flex h-16 items-center justify-between gap-2 px-3.5 transition-all duration-200 sm:px-6 lg:px-8 ${
+        className={`fixed left-0 right-0 top-0 z-50 flex h-16 items-center justify-between gap-4 px-3.5 transition-all duration-200 sm:px-6 lg:px-8 ${
           scrolled
-            ? "border-b border-border bg-surface/95 shadow-xs backdrop-blur-md"
-            : "border-b border-border/60 bg-surface/90 backdrop-blur-sm"
+            ? "border-b border-border bg-surface/95 backdrop-blur-md"
+            : "border-b border-border/60 bg-surface/95 backdrop-blur-sm"
         }`}
       >
         <Link
@@ -158,11 +152,10 @@ export function Navbar() {
           />
         </Link>
 
-        <div className="hidden items-center gap-1 rounded-2xl border border-border bg-surface-card p-1 shadow-xs lg:flex">
+        <div className="hidden items-center gap-6 lg:flex">
           <NavPill
             name={navLinks[0].name}
             path={navLinks[0].path}
-            icon={navLinks[0].icon}
             active={location.pathname === "/"}
           />
 
@@ -171,24 +164,23 @@ export function Navbar() {
               type="button"
               onClick={() => setIsCatalogOpen((v) => !v)}
               aria-expanded={isCatalogOpen}
-              className={`relative flex h-10 items-center gap-1.5 rounded-xl px-3.5 text-[13px] font-semibold transition-colors ${
+              className={`relative flex h-11 items-center gap-1 px-1 text-sm font-medium transition-colors ${
                 location.pathname === "/catalogo" || isCatalogOpen
-                  ? "text-white"
-                  : "text-secondary hover:bg-surface-elevated hover:text-foreground"
+                  ? "text-foreground"
+                  : "text-secondary hover:text-foreground"
               }`}
             >
+              <span>Catálogo</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 text-dim transition-transform ${isCatalogOpen ? "rotate-180" : ""}`}
+              />
               {(location.pathname === "/catalogo" || isCatalogOpen) && (
                 <motion.span
-                  layoutId="desktop-nav-pill"
+                  layoutId="desktop-nav-underline"
                   transition={SPRING_PILL}
-                  className="absolute inset-0 -z-0 rounded-xl bg-primary"
+                  className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-primary"
                 />
               )}
-              <Folder className="relative z-10 h-4 w-4" />
-              <span className="relative z-10">Catálogo</span>
-              <ChevronDown
-                className={`relative z-10 h-3.5 w-3.5 transition-transform ${isCatalogOpen ? "rotate-180" : ""}`}
-              />
             </button>
 
             <AnimatePresence>
@@ -235,20 +227,18 @@ export function Navbar() {
               key={link.path}
               name={link.name}
               path={link.path}
-              icon={link.icon}
               active={location.pathname === link.path}
             />
           ))}
 
           {profile?.role === "ADMIN" && (
             <>
-              <span className="mx-1 h-5 w-px bg-border" aria-hidden="true" />
+              <span className="h-4 w-px bg-border" aria-hidden="true" />
               {adminLinks.map((link) => (
                 <NavPill
                   key={link.path}
                   name={link.name}
                   path={link.path}
-                  icon={link.icon}
                   active={location.pathname === link.path}
                 />
               ))}
@@ -338,21 +328,6 @@ export function Navbar() {
               aria-label="Menu de navegação"
               className="relative z-10 flex h-full w-full flex-col border-l border-border bg-surface px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-20 shadow-2xl sm:max-w-sm"
             >
-              <div className="mb-4 rounded-2xl border border-border bg-surface-card p-4">
-                <p className="text-xs font-semibold text-primary">Catálogo 3D</p>
-                <p className="mt-1 font-display text-lg font-bold text-foreground">
-                  Peças prontas e sob encomenda
-                </p>
-                <Link
-                  to="/catalogo"
-                  onClick={closeMenus}
-                  className="mt-3 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-dark"
-                >
-                  Ver catálogo e comprar
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-              </div>
-
               <div className="flex flex-1 flex-col gap-2 overflow-y-auto overscroll-contain pb-6">
                 <ThemeToggle showLabel />
 
@@ -366,7 +341,7 @@ export function Navbar() {
                 >
                   <span className="flex items-center gap-3">
                     <ShoppingBag className="h-5 w-5 text-primary" />
-                    Meu carrinho
+                    Carrinho
                   </span>
                   {cartCount > 0 && (
                     <span className="rounded-full bg-primary px-2 py-0.5 font-mono text-xs font-bold text-white">
@@ -380,9 +355,8 @@ export function Navbar() {
                     key={link.path}
                     to={link.path}
                     onClick={closeMenus}
-                    className="flex min-h-12 items-center gap-3 rounded-xl border border-border bg-surface-card px-4 py-3 text-sm font-semibold text-foreground transition-colors hover:bg-surface-elevated"
+                    className="flex min-h-12 items-center rounded-xl border border-border bg-surface-card px-4 py-3 text-sm font-semibold text-foreground transition-colors hover:bg-surface-elevated"
                   >
-                    <link.icon className="h-5 w-5 text-primary" />
                     {link.name}
                   </Link>
                 ))}
@@ -392,8 +366,8 @@ export function Navbar() {
                   onClick={closeMenus}
                   className="flex min-h-12 items-center gap-3 rounded-xl border border-border bg-surface-card px-4 py-3 text-sm font-semibold text-foreground transition-colors hover:bg-surface-elevated"
                 >
-                  <Folder className="h-5 w-5 text-primary" />
-                  Todas as categorias
+                  <Folder className="h-4 w-4 text-primary" />
+                  Catálogo completo
                 </Link>
 
                 {categoryTree.map((node) => (
@@ -434,7 +408,7 @@ export function Navbar() {
                       className="flex min-h-12 items-center gap-3 rounded-xl border border-border bg-surface-card px-4 py-3 text-sm font-semibold text-foreground hover:bg-surface-elevated"
                     >
                       <UserIcon className="h-5 w-5 text-primary" />
-                      Meus Pedidos
+                      Meus pedidos
                     </Link>
                     <button
                       type="button"
@@ -445,7 +419,7 @@ export function Navbar() {
                       className="flex min-h-12 w-full items-center gap-3 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm font-semibold text-red-700 transition-colors hover:bg-red-500/15 dark:text-red-300"
                     >
                       <LogOut className="h-5 w-5" />
-                      Sair da conta
+                      Sair
                     </button>
                   </>
                 ) : (
@@ -472,33 +446,22 @@ export function Navbar() {
   );
 }
 
-function NavPill({
-  name,
-  path,
-  active,
-  icon: Icon,
-}: {
-  name: string;
-  path: string;
-  active: boolean;
-  icon?: LucideIcon;
-}) {
+function NavPill({ name, path, active }: { name: string; path: string; active: boolean }) {
   return (
     <Link
       to={path}
-      className={`relative flex h-10 items-center gap-1.5 rounded-xl px-3.5 text-[13px] font-semibold transition-colors ${
-        active ? "text-white" : "text-secondary hover:bg-surface-elevated hover:text-foreground"
+      className={`relative flex h-11 items-center px-1 text-sm font-medium transition-colors ${
+        active ? "text-foreground" : "text-secondary hover:text-foreground"
       }`}
     >
+      <span>{name}</span>
       {active && (
         <motion.span
-          layoutId="desktop-nav-pill"
+          layoutId="desktop-nav-underline"
           transition={SPRING_PILL}
-          className="absolute inset-0 -z-0 rounded-xl bg-primary"
+          className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-primary"
         />
       )}
-      {Icon && <Icon className="relative z-10 h-4 w-4" />}
-      <span className="relative z-10">{name}</span>
     </Link>
   );
 }

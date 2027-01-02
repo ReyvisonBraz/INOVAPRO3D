@@ -51,7 +51,7 @@ export function MaterialColorSelector({
 
       {/* Swatches de cor (>= 44x44px) */}
       <div>
-        <p className="mb-2 text-xs font-medium text-dim">Escolha a cor desejada</p>
+        <p className="mb-2 text-xs font-medium text-dim">Cor</p>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Cores disponíveis">
           {FILAMENT_COLORS.map((color) => {
             const active = selectedColor.id === color.id;
@@ -95,7 +95,7 @@ export function MaterialColorSelector({
 
       {/* Seletor de acabamento com indicador deslizante layoutId */}
       <div>
-        <p className="mb-2 text-xs font-medium text-dim">Tipo de acabamento</p>
+        <p className="mb-2 text-xs font-medium text-dim">Acabamento</p>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Acabamentos disponíveis">
           {FILAMENT_FINISHES.map((finish) => {
             const active = selectedFinish.id === finish.id;
@@ -124,10 +124,7 @@ export function MaterialColorSelector({
             );
           })}
         </div>
-        <p className="mt-2.5 text-xs leading-relaxed text-dim">
-          {selectedFinish.hint} Pequenas variações de tonalidade podem ocorrer conforme o lote do
-          filamento.
-        </p>
+        <p className="mt-2.5 text-xs leading-relaxed text-dim">{selectedFinish.hint}</p>
       </div>
     </div>
   );
